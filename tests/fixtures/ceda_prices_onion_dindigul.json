@@ -1,0 +1,7 @@
+{"data": [
+ {"t": "2024-01-03", "cmdty": "Onion", "state_id": 33, "state": "Tamil Nadu", "district_id": 612, "district": "Dindigul", "p_min": 2600, "p_max": 3400, "p_modal": 3100},
+ {"t": "2024-01-02", "cmdty": "Onion", "state_id": 33, "state": "Tamil Nadu", "district_id": 612, "district": "Dindigul", "p_min": 2500, "p_max": 3000, "p_modal": 3000},
+ {"t": "2024-01-02", "cmdty": "Onion", "state_id": 33, "state": "Tamil Nadu", "district_id": 612, "district": "Dindigul", "p_min": 2500, "p_max": 3000, "p_modal": 3000},
+ {"t": "2024-01-01", "cmdty": "Onion", "state_id": 33, "state": "Tamil Nadu", "district_id": 612, "district": "Dindigul", "p_min": 3200, "p_max": 2800, "p_modal": 2950.5},
+ {"t": "2023-12-30", "cmdty": "Onion", "state_id": 33, "state": "Tamil Nadu", "district_id": 612, "district": "Dindigul", "p_min": null, "p_max": null, "p_modal": 0}
+]}

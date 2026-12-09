@@ -11,6 +11,7 @@ dist/
 data/karur.duckdb
 data/raw/
 data/parquet/*
+data/parquet_long/
 !data/parquet/synthetic/
 !data/.gitkeep
 # Hand-curated annual price series for crops with no mandi data: committed on purpose

@@ -8,7 +8,7 @@ FARM  = uv run farm
 setup:            ## create .venv and install deps (incl. pytest)
 	uv sync
 
-ingest:           ## scrape Agmarknet (run on a machine that can reach agmarknet.gov.in)
+ingest:           ## pull CEDA mirror prices (run on a machine that can reach agmarknet.ceda.ashoka.edu.in)
 	$(FARM) ingest --start $(START)
 
 build-db:         ## build data/karur.duckdb from data/parquet

@@ -1,0 +1,118 @@
+# CEDA (Ashoka University) Agmarknet mirror: IDs used by `farm ingest` (source=ceda).
+#
+# API captured live in a browser on 2026-12-09 (see README "Data sources"):
+#   POST {base_url}/api/prices      {"state_id", "commodity_id", "district_id",
+#   POST {base_url}/api/quantities   "calculation_type": "d"|"m", "start_date", "end_date"}
+# Prices are Rs/quintal averaged over the markets in scope (district_id 0 = whole state).
+# Quantities are assumed to be tonnes (UNVERIFIED - compare with Agmarknet arrivals).
+# The archive lags ~13 months (latest date seen: 2025-10-30). It has NO variety split:
+# e.g. onion mixes small and big onion.
+#
+# The commodity ids are CEDA's (captured from /api/commodities); they are believed to equal
+# Agmarknet's. A crop key may map to several ids (bhindi: 85 "Bhindi" + 155 "Ladies
+# Finger"); each id is stored as its own row with grade "ceda:<id>" and the analysis takes
+# the daily median across rows. UNVERIFIED: run `farm ingest --source ceda --dry-run`,
+# then a small `-c onion --start 2024-01-01` smoke test and inspect the row counts.
+
+base_url: https://agmarknet.ceda.ashoka.edu.in
+
+# census state id -> the state code used everywhere else in this repo
+states:
+  0:  {code: IN, name: "All India"}       # UNVERIFIED that state_id 0 means all-India
+  23: {code: MP, name: "Madhya Pradesh"}
+  27: {code: MH, name: "Maharashtra"}
+  29: {code: KK, name: "Karnataka"}       # repo uses Agmarknet's legacy code KK
+  33: {code: TN, name: "Tamil Nadu"}
+
+# District-level daily series. `district` is the canonical district name used in
+# config/markets.yaml (rows get market "<district> (all markets)").
+# role: local -> all crop commodities; regional -> all crop commodities, not used for
+# margins; benchmark -> only the listed commodities.
+districts:
+  - {state_id: 33, district_id: 613, name: Karur,           district: Karur,      role: local}
+  - {state_id: 33, district_id: 612, name: Dindigul,        district: Dindigul,   role: local}
+  - {state_id: 33, district_id: 633, name: Tiruppur,        district: Tiruppur,   role: local}
+  - {state_id: 33, district_id: 614, name: Tiruchirappalli, district: Trichy,     role: local}
+  - {state_id: 33, district_id: 632, name: Coimbatore,      district: Coimbatore, role: local}
+  - {state_id: 33, district_id: 610, name: Erode,           district: Erode,      role: local}
+  - {state_id: 33, district_id: 615, name: Perambalur,      district: Perambalur, role: local}
+  - {state_id: 33, district_id: 609, name: Namakkal,        district: Namakkal,   role: local}
+  - {state_id: 33, district_id: 608, name: Salem,           district: Salem,      role: regional}
+  - {state_id: 33, district_id: 623, name: Madurai,         district: Madurai,    role: regional}
+  - {state_id: 27, district_id: 516, name: Nashik,          district: Nashik,     role: benchmark, commodities: [onion]}
+  - {state_id: 29, district_id: 572, name: Bangalore,       district: Bangalore,  role: benchmark, commodities: [onion]}
+  - {state_id: 29, district_id: 562, name: Dharwad,         district: Dharwad,    role: benchmark, commodities: [onion]}
+
+# Crop commodity key (config/crops.yaml `commodity:`) -> CEDA commodity id(s)
+commodities:
+  onion: [23]
+  tomato: [78]
+  brinjal: [35]
+  bhindi: [85, 155]
+  green_chilli: [87, 491]
+  dry_chillies: [132]
+  cluster_beans: [80]
+  coriander_leaves: [43]
+  bitter_gourd: [81]
+  ridge_gourd: [160]
+  snake_gourd: [156]
+  bottle_gourd: [82]
+  ash_gourd: [83]
+  pumpkin: [84]
+  cucumber: [159]
+  water_melon: [73]
+  musk_melon: [187]
+  amaranthus: [86, 419]
+  cowpea_veg: [89]
+  lablab: [94]            # "Beans" - avarai mapping UNVERIFIED
+  sweet_potato: [152]
+  tapioca: [100]
+  drumstick: [168]
+  curry_leaf: [486]
+  turmeric: [39, 309]
+  maize: [4]
+  jowar: [5]
+  bajra: [28]
+  paddy: [2]
+  black_gram: [8]
+  green_gram: [9]
+  red_gram: [49, 7]
+  horse_gram: [114]
+  cowpea_grain: [92]
+  groundnut: [10, 312]
+  sesamum: [11]
+  sunflower: [14, 285]
+  castor_seed: [123]
+  cotton: [15]
+  sugarcane: [150]        # crop is priced from FRP (manual); series kept for context
+  marigold_loose: [405, 235]
+  jasmine: [229]
+  chrysanthemum: [231, 402]
+  crossandra: [472, 233]
+  tuberose: [408, 377, 401]
+  mango: [20, 172]
+  banana: [19, 90]
+  papaya: [72, 313]
+  guava: [185]
+  sapota: [71]
+  amla: [355, 494]
+  lime: [180]
+  pomegranate: [190]
+  tamarind: [261]
+
+# Supplementary state-level series for crops priced from manual/scenario data. Context
+# only (seasonality, report); never used for margins.
+supplementary:
+  kalihari:               # = Gloriosa superba (Hindi name); probably MP/UP mandis (tuber/seed?) - CHECK
+    ids: [456]
+    state_ids: [0, 23, 33]
+  tobacco: {ids: [141], state_ids: [33]}
+  betel_leaves: {ids: [143], state_ids: [33]}
+  coconut: {ids: [138], state_ids: [33]}
+
+# Long history: monthly ("m") state-level prices from 2006, stored separately in
+# data/parquet_long/ceda_monthly/ and loaded into the DuckDB table prices_monthly.
+monthly_history:
+  start: "2006-01-01"
+  state_ids: [33]
+  benchmark: {27: [onion]}   # Maharashtra onion monthly as a benchmark

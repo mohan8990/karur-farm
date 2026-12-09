@@ -1,8 +1,21 @@
-"""Agmarknet (agmarknet.gov.in) price & arrivals scraper.
+"""Agmarknet HTML-grid parser (live) + LEGACY agmarknet.gov.in scraper (NON-FUNCTIONAL).
 
-STATUS: written against the *known* legacy ASP.NET portal structure, NOT tested
-against the live site (the dev sandbox cannot reach agmarknet.gov.in). Parsing is
-unit-tested against hand-written fixtures in tests/fixtures/.
+STATUS (Dec 2026): agmarknet.gov.in is now "Agmarknet 2.0", a React app whose every
+report form is captcha-gated; the ``SearchCmmMkt.aspx`` endpoint this scraper targets is
+gone. The live-scraping half of this module (``run_ingest``, ``fetch_all``,
+``list_live_ids``, ``AgmarknetClient``) is kept only for reference and refuses to run
+unless ``force_legacy=True``. Do NOT try to automate the captcha.
+
+What is still used:
+* :func:`parse_grid_html` / :func:`map_header` - the Agmarknet "Export to Excel" file is an
+  HTML table in disguise; ``farm ingest --from-csv`` (farm/ingest/csv_import.py) uses
+  this parser for the exports the owner downloads by hand after solving a captcha.
+
+The primary source is now the CEDA mirror (farm/ingest/ceda.py).
+
+Original notes (legacy scraper): written against the known legacy ASP.NET portal
+structure, never tested against the live site. Parsing is unit-tested against
+hand-written fixtures in tests/fixtures/.
 
 Design
 ------
@@ -534,8 +547,16 @@ def run_ingest(
     parse_only: bool = False,
     dry_run: bool = False,
     progress: Callable[[str], None] | None = None,
+    force_legacy: bool = False,
 ) -> dict:
-    """Full ingest: plan -> fetch (cached) -> parse -> filter -> Parquet."""
+    """LEGACY full ingest: plan -> fetch (cached) -> parse -> filter -> Parquet.
+
+    Non-functional since Agmarknet 2.0 (captcha); refuses to run unless ``force_legacy``.
+    ``parse_only=True`` (re-parse an old cache) is still allowed.
+    """
+    if not (force_legacy or parse_only):
+        raise RuntimeError("the agmarknet.gov.in scraper is legacy/non-functional (Agmarknet 2.0 "
+                           "is captcha-gated); use `farm ingest` (CEDA) or `--from-csv`")
     ids = load_ids(paths.config / "agmarknet_ids.yaml")
     markets = load_markets(paths.config / "markets.yaml")
     crops = load_crops(paths.config / "crops.yaml")

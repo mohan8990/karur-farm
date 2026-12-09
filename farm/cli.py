@@ -51,36 +51,47 @@ def main(verbose: bool = typer.Option(False, "--verbose", "-v")) -> None:
                         format="%(levelname)s %(name)s: %(message)s")
 
 
+AGMARKNET_CAPTCHA_MSG = """\
+agmarknet.gov.in is now "Agmarknet 2.0": a React app whose every report form needs an
+image CAPTCHA. The old SearchCmmMkt.aspx endpoint the legacy scraper used is gone, and this
+tool will not try to get around the captcha.
+
+What to do instead:
+  1. Bulk history comes from the CEDA (Ashoka University) mirror - no captcha:
+         farm ingest                      # same as: farm ingest --source ceda
+     CEDA lags about 13 months (latest date seen: 2025-10-30).
+  2. Fill the last ~13 months by hand from Agmarknet 2.0: open the price report, solve the
+     captcha, export CSV/Excel for your commodity + Tamil Nadu + the date range, then
+         farm ingest --from-csv ~/Downloads/<export>.csv --state TN
+     Per-market rows from these exports take precedence over CEDA district averages
+     for the same date in `farm build-db`.
+"""
+
+
 @app.command()
 def ingest(
+    source: str = typer.Option("ceda", "--source", "-s",
+                               help="ceda (default, primary) | agmarknet (prints the captcha/CSV instructions)"),
     start: str = typer.Option("2015-01-01", help="first date (YYYY-MM-DD)"),
     end: Optional[str] = typer.Option(None, help="last date (default: today)"),
     commodity: Optional[List[str]] = typer.Option(None, "--commodity", "-c",
-                                                  help="commodity key(s) from agmarknet_ids.yaml; default all"),
-    window_days: int = typer.Option(90, help="days per request; lower if the portal times out"),
-    sleep: float = typer.Option(1.5, help="seconds between live requests"),
-    arrivals: bool = typer.Option(False, "--arrivals", help="also fetch arrivals (best-effort, UNVERIFIED)"),
-    parse_only: bool = typer.Option(False, help="re-parse cached HTML only; no network"),
-    dry_run: bool = typer.Option(False, help="print planned request count + sample URLs"),
-    list_ids: bool = typer.Option(False, "--list-ids", help="fetch live dropdown IDs and diff vs config"),
-    no_markets: bool = typer.Option(False, help="with --list-ids: skip district/market postbacks"),
+                                                  help="commodity key(s) from ceda_ids.yaml; default all"),
+    sleep: float = typer.Option(0.75, help="seconds between live requests"),
+    arrivals: bool = typer.Option(True, "--arrivals/--no-arrivals", help="also fetch /api/quantities"),
+    monthly: bool = typer.Option(True, "--monthly/--no-monthly",
+                                 help="also fetch state-level monthly history back to 2006"),
+    parse_only: bool = typer.Option(False, help="re-parse cached JSON only; no network"),
+    dry_run: bool = typer.Option(False, help="print the request plan and sample request bodies"),
     from_csv: Optional[List[Path]] = typer.Option(None, "--from-csv",
-                                                  help="import downloaded Agmarknet export / CEDA CSV"),
+                                                  help="import an Agmarknet 2.0 export / CEDA CSV you downloaded"),
     fmt: str = typer.Option("auto", "--format", help="auto | agmarknet | ceda (for --from-csv)"),
     state: str = typer.Option("", help="state code to stamp on --from-csv rows lacking a State column"),
     arrivals_unit: str = typer.Option("tonnes", help="tonnes | quintals (for --from-csv)"),
+    legacy_scraper: bool = typer.Option(False, "--legacy-scraper", hidden=True,
+                                        help="run the old (non-functional) agmarknet.gov.in HTML scraper"),
 ) -> None:
-    """Scrape Agmarknet into data/raw + data/parquet/agmarknet (or import CSVs)."""
+    """Fetch mandi prices: CEDA mirror (default) or import downloaded CSVs (--from-csv)."""
     paths = get_paths()
-    if list_ids:
-        from farm.ingest.agmarknet import diff_ids, list_live_ids
-        live = list_live_ids(with_markets=not no_markets, progress=lambda m: console.print(m))
-        out = paths.config / "agmarknet_ids.live.yaml"
-        out.write_text(yaml.safe_dump(live, sort_keys=True, allow_unicode=True))
-        console.print(f"[green]wrote {out}[/green] ({len(live['commodities'])} commodities)")
-        for line in diff_ids(load_ids(paths.config / "agmarknet_ids.yaml"), live):
-            console.print("  " + line)
-        return
     if from_csv:
         from farm.ingest.csv_import import import_file
         ids = load_ids(paths.config / "agmarknet_ids.yaml")
@@ -93,12 +104,27 @@ def ingest(
             console.print(f"{f} -> {dest}: {len(df):,} rows; commodities "
                           f"{sorted(df['commodity'].unique())[:8]}; markets {df['market'].nunique()}")
         return
-    from farm.ingest.agmarknet import run_ingest
-    summary = run_ingest(
+    if source == "agmarknet":
+        if not legacy_scraper:
+            console.print(Panel(AGMARKNET_CAPTCHA_MSG, title="Agmarknet 2.0 is captcha-gated",
+                                style="yellow"), markup=False)
+            raise typer.Exit(code=2)
+        from farm.ingest.agmarknet import run_ingest as legacy_ingest
+        summary = legacy_ingest(
+            paths, _parse_day(start), _parse_day(end) or date.today(), commodities=commodity,
+            sleep_s=max(sleep, 1.5), parse_only=parse_only, dry_run=dry_run,
+            progress=lambda m: console.print(m), force_legacy=True)
+        console.print_json(json.dumps(summary, default=str))
+        return
+    if source != "ceda":
+        raise typer.BadParameter("--source must be ceda or agmarknet")
+    from farm.ingest.ceda import run_ingest as ceda_ingest
+    summary = ceda_ingest(
         paths, _parse_day(start), _parse_day(end) or date.today(), commodities=commodity,
-        window_days=window_days, sleep_s=sleep, with_arrivals=arrivals, parse_only=parse_only,
-        dry_run=dry_run, progress=lambda m: console.print(m))
-    console.print_json(json.dumps(summary, default=str))
+        arrivals=arrivals, monthly=monthly, sleep_s=sleep, parse_only=parse_only, dry_run=dry_run,
+        progress=lambda m: console.print(m, markup=False))
+    if not dry_run:
+        console.print_json(json.dumps(summary, default=str))
 
 
 @app.command("dev-synth")

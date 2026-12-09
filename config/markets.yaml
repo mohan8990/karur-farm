@@ -11,6 +11,10 @@
 # role: local     -> used for harvest-price distributions & the simulator
 #       benchmark -> out-of-state reference markets (onion only by default);
 #                    ingested and shown in seasonality, not used for local margins
+#       regional  -> wider-area TN markets (CEDA district series); shown, not used for margins
+#
+# CEDA district aggregates arrive as market "<district> (all markets)" and match these
+# entries by prefix (e.g. "Karur (all markets)" -> Karur); see config/ceda_ids.yaml.
 
 defaults:
   farm_location: {lat: 10.6467, lon: 77.8287, note: "SW of Karur, near Dindigul border; TNAU Western Zone"}
@@ -30,9 +34,16 @@ markets:
   - {state: TN, district: Erode,      market: Erode,        aliases: [Erode],      role: local, district_id: null, market_id: null}
   - {state: TN, district: Perambalur, market: Perambalur,   aliases: [Perambalur], role: local, district_id: null, market_id: null}
   - {state: TN, district: Namakkal,   market: Namakkal,     aliases: [Namakkal],   role: local, district_id: null, market_id: null}
+  # district-level CEDA aggregates without a matching market entry above
+  - {state: TN, district: Tiruppur,   market: Tiruppur,     aliases: [Tiruppur, Tirupur], role: local, district_id: null, market_id: null}
+  - {state: TN, district: Salem,      market: Salem,        aliases: [Salem],      role: regional, district_id: null, market_id: null}
+  - {state: TN, district: Madurai,    market: Madurai,      aliases: [Madurai],    role: regional, district_id: null, market_id: null}
 
   # --- Out-of-state onion benchmarks -----------------------------------
   - {state: MH, district: Nashik,    market: Lasalgaon,  aliases: [Lasalgaon], role: benchmark, commodities: [onion], district_id: null, market_id: null}
   - {state: MH, district: Nashik,    market: Pimpalgaon, aliases: [Pimpalgaon, Pimpalgaon Baswant], role: benchmark, commodities: [onion], district_id: null, market_id: null}
   - {state: KK, district: Bangalore, market: Bangalore,  aliases: [Bangalore, Bengaluru, Binny Mill], role: benchmark, commodities: [onion], district_id: null, market_id: null}
   - {state: KK, district: Dharwad,   market: Hubli,      aliases: [Hubli, Hubli (Amaragol)], role: benchmark, commodities: [onion], district_id: null, market_id: null}
+  # CEDA district aggregates for the benchmarks
+  - {state: MH, district: Nashik,    market: Nashik,     aliases: [Nashik],    role: benchmark, commodities: [onion], district_id: null, market_id: null}
+  - {state: KK, district: Dharwad,   market: Dharwad,    aliases: [Dharwad],   role: benchmark, commodities: [onion], district_id: null, market_id: null}

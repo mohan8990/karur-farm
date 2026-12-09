@@ -42,6 +42,15 @@ class Paths:
         return self.data / "parquet"
 
     @property
+    def parquet_long(self) -> Path:
+        """Long-history (monthly) tables, kept out of the daily ``prices`` table."""
+        return self.data / "parquet_long"
+
+    @property
+    def manual(self) -> Path:
+        return self.data / "manual"
+
+    @property
     def duckdb(self) -> Path:
         return self.data / "karur.duckdb"
 

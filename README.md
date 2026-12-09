@@ -33,11 +33,12 @@ Requires Python 3.10+ and [uv](https://docs.astral.sh/uv/).
 make setup          # uv sync: creates .venv, installs deps + pytest
 make test           # unit tests (offline, fixture-based)
 
-# --- on a machine that can reach agmarknet.gov.in (your Mac) ---
-uv run farm ingest --list-ids          # 1. verify/refresh Agmarknet IDs (see UNVERIFIED below)
-uv run farm ingest --dry-run           # 2. print request count + sample URLs; open one in a browser
-uv run farm ingest -c onion --start 2024-01-01   # 3. small smoke test first
-make ingest                            # 4. full scrape from 2015 (slow: polite 1.5 s/request)
+# --- on a machine that can reach agmarknet.ceda.ashoka.edu.in (your Mac) ---
+uv run farm ingest --dry-run           # 1. print the CEDA request plan + sample POST bodies
+uv run farm ingest -c onion --start 2024-01-01 --no-monthly   # 2. small smoke test; check row counts
+make ingest                            # 3. full CEDA pull from 2015 (+ monthly from 2006); cached, resumable
+# 4. fill the last ~13 months by hand from Agmarknet 2.0 (captcha, see below):
+uv run farm ingest --from-csv ~/Downloads/agmarknet_export.csv --state TN
 
 make analyze        # build-db -> seasonality -> harvest-dist --all -> simulate -> report
 open reports/latest.md
@@ -60,11 +61,11 @@ automatically. Delete `data/parquet/synthetic/` to be sure.
 
 | command | what it does |
 |---|---|
-| `farm ingest` | Scrape Agmarknet prices into `data/raw/agmarknet/` (raw HTML cache), then write `data/parquet/agmarknet/<commodity>.parquet`. Options: `--start/--end`, `-c onion`, `--window-days 90`, `--sleep 1.5`, `--arrivals` (best-effort), `--parse-only` (re-parse the cache with no network), `--dry-run`. |
-| `farm ingest --list-ids` | Fetch the live `ddlCommodity`/`ddlState` (and, best-effort, `ddlDistrict`/`ddlMarket`) options. Writes `config/agmarknet_ids.live.yaml` and prints a diff against `config/agmarknet_ids.yaml`. |
-| `farm ingest --from-csv f.csv [--state TN] [--format auto\|agmarknet\|ceda]` | Import a file you already downloaded. Accepts the Agmarknet export (including the `.xls` that is really an HTML table) or a CEDA-Ashoka extract. Writes to `data/parquet/csv_import/`. |
+| `farm ingest` (= `--source ceda`) | Pull daily district prices + arrivals from the CEDA mirror into `data/raw/ceda/` (raw JSON cache), then write `data/parquet/ceda/<commodity>.parquet`; monthly state-level history from 2006 goes to `data/parquet_long/ceda_monthly/`. Options: `--start/--end`, `-c onion`, `--sleep 0.75`, `--no-arrivals`, `--no-monthly`, `--parse-only` (re-parse the cache with no network), `--dry-run` (print the request plan). |
+| `farm ingest --source agmarknet` | Prints why the agmarknet.gov.in scraper no longer works (Agmarknet 2.0 captcha) and the manual CSV path. The old scraper code is kept as legacy. |
+| `farm ingest --from-csv f.csv [--state TN] [--format auto\|agmarknet\|ceda]` | Import a file you downloaded by hand: the Agmarknet 2.0 export (including the `.xls` that is really an HTML table) or a CEDA extract. Writes to `data/parquet/csv_import/`. |
 | `farm dev-synth` | Write SYNTHETIC data. |
-| `farm build-db` | Build `data/karur.duckdb` (table `prices`, deduplicated across sources). |
+| `farm build-db` | Build `data/karur.duckdb`: table `prices` (CEDA + CSV imports, deduplicated; per-market CSV rows replace CEDA district averages for the same date/district/commodity) and, if present, `prices_monthly` (long history). |
 | `farm seasonality` | Monthly seasonal index and YoY volatility. Writes `reports/seasonality*.csv` and `seasonality.png`. |
 | `farm harvest-dist --crop small_onion --month 10` / `--all` | Harvest-window price distribution and % of years below breakeven. |
 | `farm simulate [--start 2027-06-01 --labour-cap 3 --max-share 0.4 --min-gap-days 14 --risk-aversion 0.5]` | Optimise the calendar. Writes `reports/plan.csv`, `plan_summary.json` and `calendar.png`. `--calendar my.csv` (columns `plot,crop,plant`) evaluates your own plan instead (see `config/example_calendar.csv`). |
@@ -211,20 +212,22 @@ The model cannot see these markets; a conversation is worth more than the simula
 
 ```
 config/
-  agmarknet_ids.yaml   commodity/state IDs (UNVERIFIED)
+  ceda_ids.yaml        CEDA state/district/commodity IDs used by the primary ingest (UNVERIFIED)
+  agmarknet_ids.yaml   Agmarknet commodity IDs + labels, used to map CSV exports (UNVERIFIED)
   markets.yaml         target mandis + name aliases + benchmark onion markets
   crops.yaml           62-crop catalog: agronomy, costs, tiers, price sources (mostly PLACEHOLDERS)
   plots.yaml           30 plots (22 red / 8 clay PLACEHOLDER layout)
 farm/
   cli.py               typer entrypoint `farm`
   config.py schema.py db.py
-  ingest/agmarknet.py  scraper: URL builder, windows, cache, retries, header-driven parser, --list-ids
-  ingest/csv_import.py Agmarknet export / CEDA importer
+  ingest/ceda.py       PRIMARY: CEDA JSON API client, year chunks, cache, 500-row split, normaliser
+  ingest/agmarknet.py  HTML-grid parser (used by --from-csv) + LEGACY non-functional scraper
+  ingest/csv_import.py Agmarknet 2.0 export / CEDA CSV importer
   ingest/synth.py      synthetic generator (dev only)
   analysis/seasonality.py harvest_dist.py simulate.py report.py
-tests/                 pytest + hand-written HTML/CSV fixtures
+tests/                 pytest + hand-written HTML/CSV/JSON fixtures
 data/manual/           committed annual price series for crops with no mandi data (Rs/kg)
-data/                  (gitignored) raw/, parquet/, karur.duckdb
+data/                  (gitignored) raw/, parquet/, parquet_long/, karur.duckdb
 reports/               (gitignored) latest.md, PNGs, CSVs
 ```
 
@@ -235,44 +238,67 @@ every source joins the same way. `market` holds the canonical name from `markets
 
 ## Data sources and the network caveat
 
-* **Agmarknet** (agmarknet.gov.in): primary source for daily prices by market. The scraper
-  calls the legacy `SearchCmmMkt.aspx?Tx_Commodity=..&Tx_State=..&DateFrom=..` endpoint and parses
-  the `cphBody_GridPriceData` table. Unknown district/market IDs (the default) trigger a
-  **state-wide** request (`Tx_District=0&Tx_Market=0`), and rows are then filtered by market
-  name. Requests are split into 90-day windows and spaced 1.5 s apart, with 4 retries and
-  exponential backoff. Raw HTML is cached per (commodity, state/market, window), so reruns are
-  idempotent. Closed windows are never refetched. Windows within the last 7 days are
-  refetched once a day. Pages that are neither a data grid nor "No Data Found" (captcha, error
-  page, layout change) are **not cached**. They are saved to `data/raw/agmarknet/_debug/` for
-  inspection.
-* **Arrivals** are a secondary, best-effort fetch (`--arrivals`, `Tx_Trend=1`). They are merged
-  into the price rows on (date, state, market, variety).
-* **CEDA-Ashoka** (ceda.ashoka.edu.in): cleaned Agmarknet extracts, imported with `--from-csv`.
-* **Fallback**: if the scraper breaks, download CSV/Excel from the portal by hand and use
-  `--from-csv`.
+* **CEDA (Ashoka University) Agmarknet mirror** - `agmarknet.ceda.ashoka.edu.in` - is the
+  **primary** source. Its JSON API (`POST /api/prices`, `POST /api/quantities`, body
+  `{state_id, commodity_id, district_id, calculation_type, start_date, end_date}`) needs no
+  captcha or login and returns district-level daily prices (Rs/quintal, averaged over the
+  markets in the district) and arrivals. `farm ingest` requests every (commodity id,
+  district, calendar year) for the 10 TN districts and 3 onion benchmark districts in
+  `config/ceda_ids.yaml`, plus state-level **monthly** history back to 2006 (5-year chunks)
+  and supplementary series (e.g. commodity 456 "Kalihari" = gloriosa, at all-India
+  `state_id 0`, Madhya Pradesh and Tamil Nadu). Raw JSON is cached per request under
+  `data/raw/ceda/` (re-runs are idempotent; closed chunks are never refetched), requests
+  are spaced 0.75 s apart with 4 retries and backoff, and row counts are logged per chunk. A
+  chunk that returns exactly 500 rows may have hit a row cap: the ingest warns and splits
+  it in half. Rows are stored as market `"<district> (all markets)"`, `variety = ""`,
+  `grade = "ceda:<commodity id>"`, `source = "ceda"`.
+  * **Size.** The full plan is ~17,500 requests (~3.5 h at 0.75 s/request, mostly the
+    daily district series for ~45 commodities x 13 districts x 12 years x prices+arrivals).
+    It is resumable (cache); `--no-arrivals` halves it and `-c onion -c tomato` limits it.
+  * **13-month lag.** The newest CEDA date seen was 2025-10-30 (checked 2026-12-09).
+  * **Coverage is uneven.** Daily data starts around 2016 for most series and is sparse
+    for some districts (e.g. Dindigul onion had 466 daily rows for 2024-06 .. 2025-10).
+    Monthly data goes back to 2006.
+  * **Onion variety caveat.** CEDA has no variety split, so "Onion" mixes big (Bellary)
+    and small (sambar/aggregatum) onion. Rows with an empty variety pass the
+    `variety_filter`, so until you load per-market Agmarknet exports with a "Small"/
+    "Sambar" variety, the small-onion model is priced off the mixed series. Treat the
+    small-onion results as indicative and check them against Oddanchatram small-onion
+    quotes.
+* **Agmarknet 2.0** (`agmarknet.gov.in`) is now a React app whose every report form needs an
+  image captcha; the old `SearchCmmMkt.aspx` endpoint is gone. The repo does **not** try to
+  bypass the captcha. Use it by hand for the months CEDA does not have yet: solve the
+  captcha, export CSV/Excel, then `farm ingest --from-csv <file> --state TN`. In
+  `farm build-db`, per-market rows from these exports **replace the CEDA district average**
+  for the same date, state, district and commodity. `farm ingest --source agmarknet` prints
+  these instructions. The old HTML scraper is kept in `farm/ingest/agmarknet.py` as legacy
+  (it refuses to run) because its grid parser is reused for the exports.
+* **Deduplication.** `build-db` keeps one row per (date, state, district, market,
+  commodity, variety, grade, source); `grade` is in the key because a crop can map to
+  several CEDA commodity ids (bhindi = 85 + 155), each stored as its own row.
 
-> **NETWORK CAVEAT.** This repository was built in a sandbox that **cannot reach**
-> agmarknet.gov.in, data.gov.in or ceda.ashoka.edu.in. **None of the network code has
-> run against the live site.** The parsers are tested only against hand-written fixtures in
-> `tests/fixtures/` that mimic the known legacy page structure. Expect to adjust selectors
-> or parameters on the first real run. Agmarknet has also been redesigned over time. If the
-> legacy `SearchCmmMkt.aspx` endpoint is gone or needs ViewState POSTs, use the `--from-csv`
-> path. Check `data/raw/agmarknet/last_ingest.json` after each run: `unmatched_markets_sample`
-> lists market names the aliases failed to match.
+> **NETWORK CAVEAT.** This repository was built in a sandbox that **cannot reach** either
+> site. The CEDA API shape was captured in a browser, but **the ingest code has not run
+> against the live service**; parsing, chunking and the 500-row split are tested only with
+> JSON fixtures in `tests/fixtures/ceda_*.json`. Start with `farm ingest --dry-run` and a
+> one-commodity smoke test, and check `data/raw/ceda/last_ingest.json` (row counts,
+> `capped_chunks`, failures).
 
 ## Things that are UNVERIFIED
 
-1. **Agmarknet commodity IDs** in `config/agmarknet_ids.yaml`, all of them. The Carrot ID is
-   unknown (`null`, skipped). So is the state code `KK` for Karnataka. Run `farm ingest --list-ids`.
-2. **Commodity labels** (e.g. `Ridgeguard(Tori)`, `Snakeguard`, `Marigold(loose)`). These
-   matter for `Tx_CommodityHead` and the `--list-ids` diff.
+1. **Commodity IDs** in `config/ceda_ids.yaml` and `config/agmarknet_ids.yaml`, all of them
+   (taken from CEDA's commodity list, assumed equal to Agmarknet's). In particular: avarai
+   mapped to "Beans" (94), whether `state_id 0` means all-India, the arrivals unit
+   (assumed tonnes), and what CEDA's "Kalihari" series measures (seed or tuber, which mandis).
+2. **Commodity labels** (e.g. `Ridgeguard(Tori)`, `Marigold(loose)`). These matter when
+   `--from-csv` maps an export's commodity names to our keys.
 3. **Market name spellings and aliases** in `config/markets.yaml` (Oddanchatram vs
    Ottanchathiram, Trichy vs Thiruverumbur, Coimbatore vs R.S. Puram, ...).
-4. **HTML selectors and parameters**: table id `cphBody_GridPriceData`, header text, the
-   `Tx_Trend` codes (0 = price, 1 = arrivals, 2 = both), the date format `DD-Mon-YYYY`, and the
-   postback emulation used for district/market dropdowns.
-5. **Small-onion variety labels** (`variety_filter: [small, sambar]`). Check
-   `SELECT DISTINCT variety FROM prices WHERE commodity='onion'` after ingest.
+4. **Agmarknet 2.0 export format.** The CSV/Excel export columns are mapped through a
+   generous alias list (legacy grid headers); check the first import.
+5. **Small-onion variety labels** (`variety_filter: [small, sambar]`) in Agmarknet exports,
+   and the onion variety caveat above. Check
+   `SELECT DISTINCT variety, source FROM prices WHERE commodity='onion'` after ingest.
 6. **CEDA column names**. The importer maps a generous alias list, so check the first import.
 7. **Agronomic and cost numbers** in `config/crops.yaml` are PLACEHOLDERS unless the
    crop's `sources:` map names a URL for that field (`farm crops --sources`), and the plot
