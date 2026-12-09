@@ -1,22 +1,29 @@
 {
   "synthetic_data": true,
   "metrics": {
-    "expected_margin": 3784701.459492074,
-    "p10_margin": 2851876.5472635413,
-    "p50_margin": 3710031.922123713,
-    "p90_margin": 4617362.984852041,
+    "expected_margin": 5244442.264935009,
+    "p10_margin": 4564343.880815245,
+    "p50_margin": 5314848.378664854,
+    "p90_margin": 5921406.1724962285,
     "prob_loss": 0.0,
-    "max_drawdown_mean": 472800.0,
-    "max_drawdown_p90": 472800.0,
-    "peak_working_capital_mean": 472800.0,
-    "n_plantings": 74,
-    "planted_acres": 22.2,
+    "max_drawdown_mean": 391329.13861659355,
+    "max_drawdown_p90": 400113.5583125424,
+    "peak_working_capital_mean": 391329.13861659355,
+    "n_plantings": 83,
+    "planted_acres": 24.900000000000038,
+    "multi_year_plantings": 0,
+    "multi_year_acres": 0.0,
+    "expected_margin_sub_annual": 5244442.264935009,
+    "expected_margin_multi_year_life": 0.0,
+    "expected_margin_annual_equivalent": 5244442.264935009,
     "restarts": 30,
     "restart_expected_range": [
-      3425512.552872116,
-      3784701.459492074
+      4378030.88018505,
+      5244442.264935009
     ],
-    "meets_min_p10": true
+    "meets_min_p10": true,
+    "crops_considered": 43,
+    "options": 791
   },
   "params": {
     "start": "2027-01-01",
@@ -33,6 +40,8 @@
     "n_draws": 4000,
     "yield_cv": 0.15,
     "seed": 7,
+    "include_multi_year": false,
+    "max_multi_year_share": 0.2,
     "irrigation": "flood",
     "turnaround_days": 15
   },
