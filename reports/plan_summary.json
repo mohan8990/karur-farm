@@ -1,0 +1,51 @@
+{
+  "synthetic_data": true,
+  "metrics": {
+    "expected_margin": 3784701.459492074,
+    "p10_margin": 2851876.5472635413,
+    "p50_margin": 3710031.922123713,
+    "p90_margin": 4617362.984852041,
+    "prob_loss": 0.0,
+    "max_drawdown_mean": 472800.0,
+    "max_drawdown_p90": 472800.0,
+    "peak_working_capital_mean": 472800.0,
+    "n_plantings": 74,
+    "planted_acres": 22.2,
+    "restarts": 30,
+    "restart_expected_range": [
+      3425512.552872116,
+      3784701.459492074
+    ],
+    "meets_min_p10": true
+  },
+  "params": {
+    "start": "2027-01-01",
+    "horizon_days": 365,
+    "slot_step_days": 7,
+    "max_share": 0.4,
+    "min_gap_days": 14,
+    "max_plots_per_batch": 2,
+    "labour_cap_acres": 3.0,
+    "max_wait_days": 60,
+    "risk_aversion": 0.5,
+    "min_p10": 0.0,
+    "restarts": 30,
+    "n_draws": 4000,
+    "yield_cv": 0.15,
+    "seed": 7,
+    "irrigation": "flood",
+    "turnaround_days": 15
+  },
+  "price_years": [
+    2016,
+    2017,
+    2018,
+    2019,
+    2020,
+    2021,
+    2022,
+    2023,
+    2024,
+    2025
+  ]
+}

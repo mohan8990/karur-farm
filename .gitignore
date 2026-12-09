@@ -7,13 +7,14 @@ __pycache__/
 build/
 dist/
 
-# Data: everything under data/ is local and regenerable
-data/*
+# Data: real scraped data stays local; the DuckDB is rebuilt by `make build-db`
+data/karur.duckdb
+data/raw/
+data/parquet/*
+!data/parquet/synthetic/
 !data/.gitkeep
 
-# Generated reports (regenerate with `make analyze`)
-reports/*
-!reports/.gitkeep
+# Generated reports are committed so the repo shows sample output
 
 # Live dropdown dump written by `farm ingest --list-ids`
 config/agmarknet_ids.live.yaml
