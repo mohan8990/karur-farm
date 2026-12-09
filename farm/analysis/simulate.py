@@ -602,11 +602,12 @@ def optimise(
 
 def evaluate_calendar(
     df: pd.DataFrame, cfg: CropConfig, plots: list[Plot], markets: list[Market],
-    p: SimParams, calendar: pd.DataFrame,
-) -> dict:
+    p: SimParams, calendar: pd.DataFrame, return_plan: bool = False,
+) -> dict | tuple[dict, pd.DataFrame]:
     """Evaluate a user-supplied calendar (columns: plot, crop, plant [YYYY-MM-DD]).
 
     Any crop in crops.yaml may appear, including multi-year and disabled ones.
+    ``return_plan=True`` also returns the plantings as a frame (same columns as plan.csv).
     """
     used = {str(c): cfg.crops[str(c)] for c in calendar["crop"].unique()}
     book = PriceBook(df, cfg, markets, crops=used)
@@ -622,7 +623,10 @@ def evaluate_calendar(
         assigns.append(Assignment(plot.id, plot.soil, plot.acres, crop.key, d, o.harvest_from,
                                   o.harvest_to, round(o.mean * plot.acres), round(o.p10 * plot.acres),
                                   crop.multi_year))
-    return evaluate(assigns, book, idx, cfg, p)
+    m = evaluate(assigns, book, idx, cfg, p)
+    if return_plan:
+        return m, pd.DataFrame([asdict(a) for a in assigns])
+    return m
 
 
 # --------------------------------------------------------------------------

@@ -17,6 +17,10 @@ dependencies = [
     "matplotlib>=3.8",
 ]
 
+[project.optional-dependencies]
+# local web UI: `uv sync --extra ui`, then `farm ui` (or `make ui`)
+ui = ["streamlit>=1.50", "plotly>=5.20"]
+
 [dependency-groups]
 dev = ["pytest>=8.0"]
 

@@ -1,0 +1,165 @@
+{
+  "started_at": "2026-12-09T20:59:37",
+  "finished_at": "2026-12-09T21:00:06",
+  "seconds": 28.67,
+  "ok": true,
+  "options": {
+    "skip_ingest": true,
+    "profile": "quick",
+    "full_refetch": false,
+    "ingest_start": "2015-01-01",
+    "ingest_end": null,
+    "sleep_s": 0.75,
+    "recent_days": 400,
+    "include_synthetic": "auto",
+    "sim": {
+      "start": null,
+      "horizon_days": 365,
+      "max_share": 0.4,
+      "min_gap_days": 14,
+      "max_plots_per_batch": 2,
+      "labour_cap": 3.0,
+      "risk_aversion": 0.5,
+      "min_p10": 0.0,
+      "restarts": 30,
+      "draws": 4000,
+      "yield_cv": 0.15,
+      "seed": 7,
+      "include_multi_year": false,
+      "max_multi_year_share": null
+    }
+  },
+  "steps": [
+    {
+      "step": "ingest",
+      "status": "skipped",
+      "reason": "--skip-ingest",
+      "started_at": "2026-12-09T20:59:37",
+      "finished_at": "2026-12-09T20:59:37",
+      "seconds": 0.0
+    },
+    {
+      "step": "build-db",
+      "status": "ok",
+      "started_at": "2026-12-09T20:59:37",
+      "details": {
+        "rows": 584174,
+        "from": "2016-01-01",
+        "to": "2025-12-31",
+        "by_source": {
+          "synthetic": 584174
+        },
+        "skipped_sources": [],
+        "ceda_aggregates_replaced": 0,
+        "monthly_files": 0
+      },
+      "finished_at": "2026-12-09T20:59:39",
+      "seconds": 2.16
+    },
+    {
+      "step": "seasonality",
+      "status": "ok",
+      "started_at": "2026-12-09T20:59:40",
+      "details": {
+        "index_rows": 2544,
+        "series": 212,
+        "files": [
+          "/mnt/user-data/outputs/karur-farm/reports/seasonality_index.csv",
+          "/mnt/user-data/outputs/karur-farm/reports/seasonality_summary.csv",
+          "/mnt/user-data/outputs/karur-farm/reports/seasonality.png"
+        ]
+      },
+      "finished_at": "2026-12-09T20:59:44",
+      "seconds": 4.67
+    },
+    {
+      "step": "harvest-dist",
+      "status": "ok",
+      "started_at": "2026-12-09T20:59:44",
+      "details": {
+        "rows": 246,
+        "crops": 43,
+        "files": [
+          "/mnt/user-data/outputs/karur-farm/reports/harvest_dist.csv"
+        ]
+      },
+      "finished_at": "2026-12-09T20:59:51",
+      "seconds": 6.98
+    },
+    {
+      "step": "simulate",
+      "status": "ok",
+      "started_at": "2026-12-09T20:59:51",
+      "details": {
+        "plantings": 83,
+        "metrics": {
+          "expected_margin": 5244442.264935009,
+          "p10_margin": 4564343.880815245,
+          "p50_margin": 5314848.378664854,
+          "p90_margin": 5921406.1724962285,
+          "prob_loss": 0.0,
+          "max_drawdown_mean": 391329.13861659355,
+          "max_drawdown_p90": 400113.5583125424,
+          "peak_working_capital_mean": 391329.13861659355,
+          "n_plantings": 83,
+          "planted_acres": 24.900000000000038,
+          "multi_year_plantings": 0,
+          "multi_year_acres": 0.0,
+          "expected_margin_sub_annual": 5244442.264935009,
+          "expected_margin_multi_year_life": 0.0,
+          "expected_margin_annual_equivalent": 5244442.264935009,
+          "restarts": 30,
+          "restart_expected_range": [
+            4378030.88018505,
+            5244442.264935009
+          ],
+          "meets_min_p10": true,
+          "crops_considered": 43,
+          "options": 791
+        },
+        "files": [
+          "/mnt/user-data/outputs/karur-farm/reports/plan.csv",
+          "/mnt/user-data/outputs/karur-farm/reports/plan_summary.json",
+          "/mnt/user-data/outputs/karur-farm/reports/calendar.png"
+        ]
+      },
+      "finished_at": "2026-12-09T20:59:54",
+      "seconds": 2.83
+    },
+    {
+      "step": "report",
+      "status": "ok",
+      "started_at": "2026-12-09T20:59:54",
+      "details": {
+        "files": [
+          "/mnt/user-data/outputs/karur-farm/reports/latest.md"
+        ]
+      },
+      "finished_at": "2026-12-09T21:00:06",
+      "seconds": 11.44
+    }
+  ],
+  "warnings": [
+    "SYNTHETIC DATA: the model ran on `farm dev-synth` prices, not real mandi prices"
+  ],
+  "data": {
+    "db_exists": true,
+    "data_source": "synthetic",
+    "sources": {
+      "synthetic": 584174
+    },
+    "rows": 584174,
+    "rows_monthly": 0,
+    "earliest_date": "2016-01-01",
+    "latest_date": "2025-12-31",
+    "latest_monthly": null,
+    "built_at": "2026-12-09T20:59:39"
+  },
+  "data_source": "synthetic",
+  "latest_data_date": "2025-12-31",
+  "row_counts": {
+    "prices": 584174,
+    "prices_monthly": 0,
+    "source:synthetic": 584174
+  }
+}

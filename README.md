@@ -44,11 +44,19 @@ make analyze        # build-db -> seasonality -> harvest-dist --all -> simulate 
 open reports/latest.md
 ```
 
+After the first full pull, one command keeps everything current (see "Refresh workflow"):
+
+```bash
+make refresh-quick      # incremental CEDA ingest (quick profile) + rebuild every model and report
+make status             # what ran, when, row counts, latest data date, warnings
+make ui                 # local web UI at http://localhost:8501
+```
+
 ### Offline / development (synthetic data)
 
 ```bash
 make synth          # farm dev-synth: 10 years of SYNTHETIC daily prices
-make analyze
+make analyze        # or: uv run farm refresh --skip-ingest
 ```
 
 Synthetic data is written to `data/parquet/synthetic/` with `source = "synthetic"`. Every CLI
@@ -72,6 +80,84 @@ automatically. Delete `data/parquet/synthetic/` to be sure.
 | `farm crops [--tier A] [--category flower] [--multi-year/--sub-annual] [--sources] [--markdown]` | Print the crop catalog. |
 | `farm simulate --include-multi-year [--max-multi-year-share 0.2]` | Let the optimiser plant multi-year crops (excluded by default). |
 | `farm report` | Write `reports/latest.md`. |
+| `farm refresh [--skip-ingest] [--profile quick\|full] [--full] [--yes]` | Rebuild everything in order: incremental ingest, build-db, seasonality, harvest-dist `--all`, simulate, report. Takes every `farm simulate` flag (`--start`, `--labour-cap`, `--include-multi-year`, ...). Writes `reports/refresh_status.json`. See "Refresh workflow". |
+| `farm status [--json]` | Print `reports/refresh_status.json`: steps, timings, row counts, data source, latest data date, warnings. |
+| `farm ui [--port 8501] [--headless]` | Launch the local Streamlit UI (needs `uv sync --extra ui`). See "Local UI". |
+
+## Refresh workflow
+
+`farm refresh` runs the whole pipeline with a banner and timing per step (`make refresh` = `--profile full`, `make refresh-quick` = `--profile quick`):
+
+| # | step | notes |
+|---|---|---|
+| 1 | ingest | CEDA, **incremental**: cached chunks are reused; every chunk that ends within `--recent-days` (default 400) of today is fetched again if its cache file is more than 20 h old; `--full` ignores the cache. `--skip-ingest` skips the step. |
+| 2 | build-db | `--include-synthetic auto\|yes\|no` as in `farm build-db` |
+| 3 | seasonality | all commodities |
+| 4 | harvest-dist | every enabled crop x planting month (`--include-multi-year` adds multi-year crops) |
+| 5 | simulate | same flags and defaults as `farm simulate` |
+| 6 | report | `reports/latest.md` |
+
+**Why 400 days and not "the latest chunk".** Chunks are calendar years. CEDA lags ~13 months,
+so on 2026-12-09 the 2026 chunk is still empty and it is the *2025* chunk that CEDA keeps
+filling in. Re-fetching everything that ends within 400 days covers both (about 2 of 12
+yearly chunks per series, plus the open 5-year monthly chunk). Raise `--recent-days` if the
+lag grows.
+
+**Ingest profiles** (`--profile`, default `quick`):
+
+* `quick` (~4,000 requests, ~50 min the first time, a few hundred afterwards): daily
+  **prices only** for Karur, Dindigul, Tiruppur, Tiruchirappalli and Coimbatore x the tier A
+  and B mandi-priced crops, Nashik onion, and the state-level **monthly** history (prices)
+  for every crop.
+* `full` (~17,500 requests, ~3.6 h at 0.75 s/request): everything `farm ingest` plans
+  (13 districts, arrivals, supplementary series). It prints the request count and ETA and
+  asks before starting unless `--yes`.
+
+Both profiles share the raw cache. Each `data/parquet/ceda/<commodity>.parquet` is
+rebuilt from **every** cached chunk, so a quick refresh does not drop districts that an
+earlier full ingest fetched.
+
+**No network.** Before fetching, `farm refresh` makes one request to the CEDA host. If it
+cannot connect, the ingest step is marked `error`, the rest of the pipeline rebuilds the
+model from the data already on disk, and the command exits with code 2 (0 = OK, 1 = a
+modelling step failed). Use `--skip-ingest` on an offline machine or to re-model only.
+
+**`reports/refresh_status.json`** holds, per step, the start/end timestamps, seconds, status
+(`ok`/`skipped`/`error`) and details (request counts, rows, plan metrics), plus the data
+source (`synthetic`/`real`/`mixed`), latest data date, row counts per source and warnings
+(synthetic data, ingest failures, capped chunks, stale data, an unmet `--min-p10`).
+`farm status` prints it.
+
+## Local UI
+
+```bash
+uv sync --extra ui      # once: streamlit + plotly (optional dependency group)
+uv run farm ui          # or: make ui  ->  http://localhost:8501
+```
+
+The UI runs locally on the same DuckDB and reports, and works with the synthetic data out of
+the box. Pages (sidebar):
+
+1. **Overview**: data source banner (a large red SYNTHETIC warning when applicable), the last
+   refresh status and warnings, buttons for *Run refresh (skip ingest)* and *Run refresh (quick
+   ingest)* (the same code as `farm refresh`, with the log shown), and the recommended
+   calendar's expected margin, p10, P(loss) and crop mix.
+2. **Crop catalog**: filterable table (tier, category, multi-year, price source, soil, water,
+   labour, market channel). Select a row to see its YAML entry and which fields are sourced
+   and which are PLACEHOLDERS.
+3. **Prices**: commodities x districts, daily or monthly (and the state-level long history if
+   it has been ingested): modal price with a min..max band, arrivals, the seasonal index and
+   a year-over-year table.
+4. **Harvest window**: crop, planting date and flood/drip. Shows the harvest-price distribution
+   with the breakeven line, p10/median/p90, and the expected margin per acre and per 0.3-acre
+   plot. Override yield and cost in the sidebar; the margins recompute immediately.
+5. **Planting calendar**: Gantt chart (plot x time, coloured by crop) with the labour load
+   beneath, the plot -> crop -> dates -> margin table, a form to re-run the optimiser
+   (max share, labour cap, multi-year, stagger days, risk aversion, restarts), CSV downloads,
+   and an upload box to score your own `--calendar` CSV. A re-run plan is not saved until you
+   click *Save as current plan*.
+6. **Plots**: editable `config/plots.yaml` (id, acres, soil, water source, notes) with Save.
+   The header comment and `water_sources` are kept; comments between plot lines are not.
 
 ## Crop catalog
 
@@ -225,10 +311,12 @@ farm/
   ingest/csv_import.py Agmarknet 2.0 export / CEDA CSV importer
   ingest/synth.py      synthetic generator (dev only)
   analysis/seasonality.py harvest_dist.py simulate.py report.py
+  pipeline.py          `farm refresh` steps + reports/refresh_status.json
+  ui/app.py            Streamlit UI (`farm ui`); ui/helpers.py = its tested data helpers
 tests/                 pytest + hand-written HTML/CSV/JSON fixtures
 data/manual/           committed annual price series for crops with no mandi data (Rs/kg)
 data/                  (gitignored) raw/, parquet/, parquet_long/, karur.duckdb
-reports/               (gitignored) latest.md, PNGs, CSVs
+reports/               latest.md, PNGs, CSVs, plan, refresh_status.json (committed as sample output)
 ```
 
 **Normalised schema** (Parquet and DuckDB): `date, state, district, market, commodity,
@@ -340,5 +428,6 @@ every source joins the same way. `market` holds the canonical name from `markets
    flood vs drip comparison.
 3. Replace placeholders with TNAU norms and the farm's own season records. Add a
    per-season actuals log to calibrate yields and farm-gate discount.
-4. A small dashboard (e.g. Streamlit) on top of DuckDB.
+4. ~~A small dashboard on top of DuckDB~~ (done: `farm ui`). Next: a water-budget view per
+   well and an actuals-entry page.
 5. Discounted (NPV) view of multi-year crops. Price-impact haircut for thin local markets.

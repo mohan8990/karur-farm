@@ -150,18 +150,12 @@ def build_db_cmd(include_synthetic: str = typer.Option(
 @app.command()
 def seasonality(commodity: Optional[List[str]] = typer.Option(None, "--commodity", "-c")) -> None:
     """Monthly seasonal index + YoY volatility -> reports/seasonality*.csv/png."""
-    from farm.analysis import seasonality as S
+    from farm.pipeline import step_seasonality
     paths = get_paths()
     data = load_prices(paths)
     _banner_if_synthetic(data.sources)
-    df = data.df if not commodity else data.df[data.df["commodity"].isin(commodity)]
-    idx = S.seasonal_index(df)
-    paths.reports.mkdir(exist_ok=True)
-    idx.to_csv(paths.reports / "seasonality_index.csv", index=False)
-    summ = S.summary(df)
-    summ.to_csv(paths.reports / "seasonality_summary.csv", index=False)
-    png = S.plot_small_multiples(idx, paths.reports / "seasonality.png",
-                                 "SYNTHETIC DATA" if data.is_synthetic else "")
+    out = step_seasonality(paths, data, commodities=commodity)
+    summ, png = out["summary"], out["files"][-1]
     agg = summ.groupby(["commodity", "variety"]).agg(
         markets=("market", "nunique"), peak=("peak_month", lambda s: s.mode().iat[0]),
         trough=("trough_month", lambda s: s.mode().iat[0]),
@@ -188,10 +182,9 @@ def harvest_dist_cmd(
     cfg = load_crops(paths.config / "crops.yaml")
     mk = local_markets(load_markets(paths.config / "markets.yaml"))
     if all_ or not crop:
-        t = H.table_all(data.df, cfg, mk, day=day, crops=[crop] if crop else None,
-                        include_multi_year=include_multi_year)
-        paths.reports.mkdir(exist_ok=True)
-        t.to_csv(paths.reports / "harvest_dist.csv", index=False)
+        from farm.pipeline import step_harvest_dist
+        t = step_harvest_dist(paths, data, include_multi_year=include_multi_year, day=day,
+                              crops=[crop] if crop else None)["table"]
         cols = ["crop", "price_source", "plant_month", "harvest_from", "harvest_to", "n_years", "p10",
                 "median", "p90", "breakeven", "frac_below_breakeven"]
         _show(t[cols], "Harvest-window price (Rs/quintal; coconut Rs/nut)", max_rows=300)
@@ -246,10 +239,16 @@ def simulate(
         m = SIM.evaluate_calendar(data.df, cfg, plots, mk, p, pd.read_csv(calendar))
         console.print_json(json.dumps(m))
         return
-    res = SIM.optimise(data.df, cfg, plots, mk, p)
-    files = SIM.save_result(res, paths.reports, data.is_synthetic)
-    png = SIM.plot_calendar(res, p, paths.reports / "calendar.png",
-                            "SYNTHETIC DATA" if data.is_synthetic else "")
+    from farm.pipeline import SimOptions, step_simulate
+    out = step_simulate(paths, SimOptions(
+        start=st, horizon_days=horizon_days, max_share=max_share, min_gap_days=min_gap_days,
+        max_plots_per_batch=max_plots_per_batch, labour_cap=labour_cap,
+        risk_aversion=risk_aversion, min_p10=min_p10, restarts=restarts, draws=draws,
+        yield_cv=yield_cv, seed=seed, include_multi_year=include_multi_year,
+        max_multi_year_share=max_multi_year_share), data)
+    res = out["result"]
+    files = {"csv": out["files"][0], "json": out["files"][1]}
+    png = out["files"][2]
     df = res.frame()
     mix = df.groupby("crop").agg(plantings=("plot", "size"), acres=("acres", "sum"),
                                  exp_margin=("exp_margin", "sum"),
@@ -305,6 +304,151 @@ def report() -> None:
     path = build_report(paths, data, load_crops(paths.config / "crops.yaml"),
                         load_markets(paths.config / "markets.yaml"), plan_csv, plan_json)
     console.print(f"wrote {path}")
+
+
+@app.command()
+def refresh(
+    skip_ingest: bool = typer.Option(False, "--skip-ingest",
+                                     help="no network: re-model the data already on disk"),
+    profile: str = typer.Option("quick", "--profile", "-p",
+                                help="ingest plan: quick (5 core districts, tier A/B, prices only, "
+                                     "+ monthly history, Nashik onion) | full (~17.5k requests)"),
+    full: bool = typer.Option(False, "--full", help="ignore the raw cache and fetch every chunk again"),
+    yes: bool = typer.Option(False, "--yes", "-y", help="do not ask before a full-profile ingest"),
+    ingest_start: str = typer.Option("2015-01-01", help="first date of the daily ingest"),
+    sleep: float = typer.Option(0.75, help="seconds between live CEDA requests"),
+    recent_days: int = typer.Option(400, help="re-fetch cached chunks ending within this many days "
+                                              "(CEDA lags ~13 months, so last year's chunk is still filling)"),
+    include_synthetic: str = typer.Option("auto", help="build-db: auto | yes | no"),
+    # --- the `farm simulate` flags (same names and defaults) ---
+    start: Optional[str] = typer.Option(None, help="plan horizon start YYYY-MM-DD (default: 1st of next month)"),
+    horizon_days: int = 365,
+    max_share: float = typer.Option(0.40, help="max share of land-time for any one crop"),
+    min_gap_days: int = typer.Option(14, help="min days between same-crop planting dates"),
+    max_plots_per_batch: int = typer.Option(2, help="plots of one crop allowed on the same date"),
+    labour_cap: float = typer.Option(3.0, help="max acres planted+harvesting per 14-day window"),
+    risk_aversion: float = typer.Option(0.5, help="0 = pure expected value; 1 = rank by p10"),
+    min_p10: float = typer.Option(0.0, help="p10 total-margin floor used to pick among restarts (Rs)"),
+    restarts: int = 30,
+    draws: int = 4000,
+    yield_cv: float = 0.15,
+    seed: int = 7,
+    include_multi_year: bool = typer.Option(False, "--include-multi-year",
+                                            help="harvest-dist + simulate: include multi-year crops"),
+    max_multi_year_share: Optional[float] = typer.Option(
+        None, help="max share of acreage in multi-year crops (default: crops.yaml, 0.20)"),
+) -> None:
+    """Rebuild everything: ingest (incremental) -> build-db -> seasonality -> harvest-dist
+    -> simulate -> report. Writes reports/refresh_status.json (see `farm status`).
+
+    Exit code 0 = OK, 1 = a modelling step failed, 2 = the ingest failed (e.g. no network)
+    but the model was rebuilt from the data already on disk."""
+    from farm.pipeline import RefreshOptions, SimOptions, run_refresh
+    if profile not in ("quick", "full"):
+        raise typer.BadParameter("--profile must be quick or full")
+    opts = RefreshOptions(
+        skip_ingest=skip_ingest, profile=profile, full_refetch=full,
+        ingest_start=_parse_day(ingest_start), sleep_s=sleep, recent_days=recent_days,
+        include_synthetic=include_synthetic,
+        sim=SimOptions(start=_parse_day(start), horizon_days=horizon_days, max_share=max_share,
+                       min_gap_days=min_gap_days, max_plots_per_batch=max_plots_per_batch,
+                       labour_cap=labour_cap, risk_aversion=risk_aversion, min_p10=min_p10,
+                       restarts=restarts, draws=draws, yield_cv=yield_cv, seed=seed,
+                       include_multi_year=include_multi_year,
+                       max_multi_year_share=max_multi_year_share))
+
+    def log(msg: str) -> None:
+        if msg.startswith("===="):
+            console.rule(f"[bold]{msg.strip('= ')}[/bold]")
+        elif msg.startswith("WARNING"):
+            console.print(msg, style="yellow", markup=False)
+        else:
+            console.print(msg, markup=False, highlight=False)
+
+    def confirm(plan: dict) -> bool:
+        return typer.confirm(f"Fetch {plan['requests_not_cached']:,} requests from CEDA "
+                             f"(~{plan['estimated_minutes']} min)?", default=False)
+
+    status = run_refresh(get_paths(), opts, log=log, confirm=None if yes else confirm)
+    _print_status(status)
+    if not status["ok"]:
+        raise typer.Exit(code=1)
+    if any(s["step"] == "ingest" and s["status"] == "error" for s in status["steps"]):
+        raise typer.Exit(code=2)     # modelled the old data, but the ingest failed
+
+
+def _print_status(st: dict) -> None:
+    ds = st.get("data") or {}
+    src = st.get("data_source", "none")
+    if src in ("synthetic", "mixed"):
+        console.print(Panel(f"[bold]{SYNTH_BANNER}[/bold]", style="bold red", title="SYNTHETIC DATA"))
+    else:
+        console.print(Panel(f"data: {src}; latest date {st.get('latest_data_date')}; "
+                            f"{ds.get('rows', 0):,} daily rows, {ds.get('rows_monthly', 0):,} monthly rows",
+                            style="green" if src == "real" else "yellow"))
+    t = Table(title=f"refresh {st.get('started_at')} -> {st.get('finished_at')} "
+                    f"({st.get('seconds')}s) {'OK' if st.get('ok') else 'FAILED'}")
+    for c in ("step", "status", "seconds", "details"):
+        t.add_column(c, overflow="fold")
+    for r in st.get("steps", []):
+        det = r.get("error") or r.get("reason") or ""
+        d = r.get("details") or {}
+        if not det and d:
+            keep = {k: v for k, v in d.items() if k not in ("files", "metrics", "by_source", "plan")
+                    and not isinstance(v, (dict, list))}
+            m = d.get("metrics")
+            if m:
+                keep.update(expected_margin=f"{m['expected_margin']:,.0f}", p10=f"{m['p10_margin']:,.0f}",
+                            p_loss=f"{m['prob_loss']:.1%}")
+            if "plan" in d:
+                keep.update(to_fetch=d["plan"].get("requests_not_cached"))
+            det = ", ".join(f"{k}={v}" for k, v in keep.items())
+        style = {"ok": "green", "error": "red", "skipped": "yellow"}.get(r.get("status"), "")
+        t.add_row(r.get("step", ""), f"[{style}]{r.get('status')}[/{style}]" if style else str(r.get("status")),
+                  f"{r.get('seconds', 0):.1f}", det)
+    console.print(t)
+    rc = st.get("row_counts") or {}
+    console.print("rows: " + ", ".join(f"{k} {v:,}" for k, v in rc.items()))
+    for w in st.get("warnings", []):
+        console.print(f"WARNING: {w}", style="yellow", markup=False)
+
+
+@app.command()
+def status(as_json: bool = typer.Option(False, "--json", help="print the raw JSON")) -> None:
+    """Show reports/refresh_status.json (written by `farm refresh`)."""
+    from farm.pipeline import data_status, read_status, status_path
+    paths = get_paths()
+    st = read_status(paths)
+    if st is None:
+        console.print(f"no {status_path(paths)} yet - run `farm refresh` (or `farm refresh --skip-ingest`)")
+        ds = data_status(paths)
+        console.print(f"database: {ds['data_source']}, {ds['rows']:,} rows, latest {ds['latest_date']}")
+        raise typer.Exit(code=1)
+    if as_json:
+        console.print_json(json.dumps(st, default=str))
+        return
+    _print_status(st)
+
+
+@app.command()
+def ui(port: int = typer.Option(8501, help="port for the local web UI"),
+       headless: bool = typer.Option(False, help="do not open a browser")) -> None:
+    """Launch the local Streamlit UI (needs `uv sync --extra ui`)."""
+    import subprocess
+    import sys
+    try:
+        import streamlit  # noqa: F401
+        import plotly  # noqa: F401
+    except ImportError:
+        console.print("The UI needs the optional `ui` extra: `uv sync --extra ui` "
+                      "(or `pip install -e '.[ui]'`).", style="red")
+        raise typer.Exit(code=1)
+    app_path = Path(__file__).resolve().parent / "ui" / "app.py"
+    cmd = [sys.executable, "-m", "streamlit", "run", str(app_path), "--server.port", str(port),
+           "--browser.gatherUsageStats", "false"]
+    if headless:
+        cmd += ["--server.headless", "true"]
+    raise typer.Exit(code=subprocess.call(cmd))
 
 
 if __name__ == "__main__":

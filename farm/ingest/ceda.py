@@ -268,11 +268,37 @@ class CedaClient:
         raise RuntimeError(f"giving up on {url} {body}: {last}")
 
 
-def needs_fetch(path: Path, end: date, today: date, refresh_recent_days: int = 7) -> bool:
+@dataclass(frozen=True)
+class CachePolicy:
+    """When a cached chunk is fetched again.
+
+    * missing/empty cache file -> always fetch
+    * ``force`` (``farm refresh --full``) -> always fetch
+    * chunk ends within ``recent_days`` of today and the cache file is older than
+      ``max_age_hours`` -> fetch again (the archive is still being filled in there)
+    * otherwise the chunk is closed: never fetched again
+    """
+
+    recent_days: int = 7
+    max_age_hours: float = 24.0
+    force: bool = False
+
+
+#: ``farm refresh`` re-fetches every chunk that ends within this many days of today.
+#: CEDA lags ~13 months (latest date 2025-10-30 on 2026-12-09), so the chunk that is
+#: still being filled in is last year's, not this year's (which is still empty).
+REFRESH_RECENT_DAYS = 400
+
+
+def needs_fetch(path: Path, end: date, today: date, refresh_recent_days: int = 7,
+                policy: CachePolicy | None = None) -> bool:
+    pol = policy or CachePolicy(recent_days=refresh_recent_days)
     if not path.exists() or path.stat().st_size == 0:
         return True
-    if end >= today - timedelta(days=refresh_recent_days):
-        return time.time() - path.stat().st_mtime > 86400
+    if pol.force:
+        return True
+    if end >= today - timedelta(days=pol.recent_days):
+        return time.time() - path.stat().st_mtime > pol.max_age_hours * 3600
     return False
 
 
@@ -289,16 +315,22 @@ class FetchStats:
 def fetch(
     spec: CedaRequest, cc: CedaConfig, raw_root: Path, client: PostClient | None,
     stats: FetchStats, today: date, progress: Callable[[str], None] | None = None,
-    depth: int = 0,
+    depth: int = 0, policy: CachePolicy | None = None,
 ) -> list[dict]:
-    """Rows for one request, from cache or network. Splits chunks that hit ROW_CAP."""
+    """Rows for one request, from cache or network. Splits chunks that hit ROW_CAP.
+
+    With ``client=None`` (parse-only, or a chunk outside the current fetch scope) a cached
+    file is always used, however old, and a missing one yields no rows.
+    """
     path = spec.cache_path(raw_root)
-    if not needs_fetch(path, spec.end, today):
+    cached_ok = path.exists() and path.stat().st_size > 0
+    if cached_ok and (client is None or not needs_fetch(path, spec.end, today, policy=policy)):
         payload = json.loads(path.read_text(encoding="utf-8"))
         stats.cached += 1
+    elif client is None:
+        log.info("%s: not cached and no network client; skipped", spec.label())
+        return []
     else:
-        if client is None:
-            raise RuntimeError("network fetch needed but no client (use --parse-only?)")
         try:
             payload = client.post_json(cc.base_url + ENDPOINTS[spec.endpoint], spec.body())
         except RuntimeError as exc:
@@ -321,8 +353,8 @@ def fetch(
         stats.split += 1
         stats.capped_chunks.append(spec.label())
         a, b = spec.halves()
-        return (fetch(a, cc, raw_root, client, stats, today, progress, depth + 1)
-                + fetch(b, cc, raw_root, client, stats, today, progress, depth + 1))
+        return (fetch(a, cc, raw_root, client, stats, today, progress, depth + 1, policy)
+                + fetch(b, cc, raw_root, client, stats, today, progress, depth + 1, policy))
     stats.rows += len(rows)
     return rows
 
@@ -378,6 +410,69 @@ def _scope(s: CedaRequest) -> tuple:
     return (s.calc, s.commodity_key, s.commodity_id, s.state_id, s.district_id, s.start, s.end)
 
 
+#: ``farm refresh --profile quick``: the districts whose mandis price the farm's output.
+QUICK_DISTRICTS = ("Karur", "Dindigul", "Tiruppur", "Tiruchirappalli", "Coimbatore")
+#: ... plus these benchmark (district name, commodity) daily series.
+QUICK_BENCHMARKS = (("Nashik", "onion"),)
+PROFILES = ("quick", "full")
+
+
+def tier_commodities(paths: Paths, tiers: Iterable[str] = ("A", "B")) -> list[str]:
+    """Commodity keys of the mandi-priced crops in the given tiers (enabled or not)."""
+    cfg = load_crops(paths.config / "crops.yaml")
+    want = set(tiers)
+    keys: list[str] = []
+    for c in cfg.crops.values():
+        if c.tier in want and c.price_source == "agmarknet" and c.commodity and c.commodity not in keys:
+            keys.append(c.commodity)
+    return keys
+
+
+def plan_profile(
+    cc: CedaConfig, paths: Paths, profile: str, start: date, end: date,
+) -> list[CedaRequest]:
+    """Request plan for ``farm refresh --profile``.
+
+    * ``full``  - everything ``farm ingest`` plans (daily prices + arrivals for every
+      district, supplementary series, monthly history).
+    * ``quick`` - daily PRICES only for the 5 core districts x tier A/B mandi-priced crops,
+      Nashik onion, and the monthly state-level history (prices only) for all crops.
+    """
+    crop_keys = crop_commodities(paths)
+    if profile == "full":
+        return plan_requests(cc, crop_keys, start, end)
+    if profile != "quick":
+        raise ValueError(f"profile must be one of {PROFILES}, got {profile!r}")
+    core = [d for d in cc.districts if d.name in QUICK_DISTRICTS]
+    missing = set(QUICK_DISTRICTS) - {d.name for d in core}
+    if missing:
+        log.warning("quick profile: districts %s not in ceda_ids.yaml", sorted(missing))
+    ab = tier_commodities(paths)
+    daily = plan_requests(replace(cc, districts=[replace(d, commodities=None) for d in core]),
+                          ab, start, end, arrivals=False, monthly=False, supplementary=False)
+    for name, key in QUICK_BENCHMARKS:
+        bench = [d for d in cc.districts if d.name == name]
+        daily += plan_requests(replace(cc, districts=[replace(d, commodities=[key]) for d in bench]),
+                               [key], start, end, arrivals=False, monthly=False, supplementary=False)
+    monthly = plan_requests(replace(cc, districts=[]), crop_keys, start, end, arrivals=False,
+                            monthly=True, supplementary=False)
+    return daily + monthly
+
+
+class CedaUnreachable(RuntimeError):
+    """The CEDA host cannot be reached (no network, DNS, proxy...)."""
+
+
+def preflight(base_url: str, timeout: float = 10.0, session: requests.Session | None = None) -> None:
+    """One cheap GET to the CEDA host so a machine without network fails in seconds,
+    not after thousands of retried requests. Any HTTP answer counts as reachable."""
+    sess = session or requests.Session()
+    try:
+        sess.get(base_url, timeout=timeout, headers={"User-Agent": DEFAULT_HEADERS["User-Agent"]})
+    except requests.RequestException as exc:
+        raise CedaUnreachable(f"cannot reach {base_url}: {exc}") from exc
+
+
 def run_ingest(
     paths: Paths,
     start: date,
@@ -392,46 +487,61 @@ def run_ingest(
     client: PostClient | None = None,
     today: date | None = None,
     progress: Callable[[str], None] | None = None,
+    specs: list[CedaRequest] | None = None,
+    fetch_scope: Callable[[CedaRequest], bool] | None = None,
+    policy: CachePolicy | None = None,
 ) -> dict:
-    """Plan -> fetch (cached) -> normalise -> Parquet. Returns a summary dict."""
+    """Plan -> fetch (cached) -> normalise -> Parquet. Returns a summary dict.
+
+    ``specs`` overrides the plan (default: :func:`plan_requests` from the arguments).
+    ``fetch_scope`` limits which specs may go to the network; the others are parsed from
+    the cache only. This keeps the Parquet files complete when ``farm refresh --profile
+    quick`` updates part of a cache that an earlier full ingest filled, because each
+    ``<commodity>.parquet`` is rewritten from every cached chunk of the plan.
+    """
     cc = load_ceda_config(paths.config / "ceda_ids.yaml")
-    specs = plan_requests(cc, crop_commodities(paths), start, end, commodities=commodities,
-                          arrivals=arrivals, monthly=monthly)
-    n_live = sum(1 for s in specs if needs_fetch(s.cache_path(paths.raw), s.end, today or date.today()))
-    summary: dict = {"requests": len(specs), "requests_not_cached": n_live,
+    if specs is None:
+        specs = plan_requests(cc, crop_commodities(paths), start, end, commodities=commodities,
+                              arrivals=arrivals, monthly=monthly)
+    today = today or date.today()
+    in_scope = (lambda s: True) if fetch_scope is None else fetch_scope
+    scoped = [s for s in specs if in_scope(s)]
+    n_live = sum(1 for s in scoped if needs_fetch(s.cache_path(paths.raw), s.end, today, policy=policy))
+    summary: dict = {"requests": len(scoped), "requests_not_cached": n_live,
                      "estimated_minutes": round(n_live * sleep_s / 60, 1),
                      "by_endpoint": {}, "rows": {}, "rows_monthly": {}}
-    for s in specs:
+    for s in scoped:
         k = f"{s.endpoint}/{s.calc}"
         summary["by_endpoint"][k] = summary["by_endpoint"].get(k, 0) + 1
     if dry_run:
         out = progress or print
-        out(f"CEDA plan: {len(specs)} requests ({n_live} not cached, ~{summary['estimated_minutes']} min "
+        out(f"CEDA plan: {len(scoped)} requests ({n_live} to fetch, ~{summary['estimated_minutes']} min "
             f"at {sleep_s}s/request) to {cc.base_url}")
         for k, v in sorted(summary["by_endpoint"].items()):
             out(f"  {k}: {v}")
-        for s in specs[:8]:
+        for s in scoped[:8]:
             out(f"  POST {cc.base_url}{ENDPOINTS[s.endpoint]} {json.dumps(s.body())}")
-        if len(specs) > 8:
-            out(f"  ... {len(specs) - 8} more")
+        if len(scoped) > 8:
+            out(f"  ... {len(scoped) - 8} more")
         return summary
 
-    if client is None and not parse_only:
+    if client is None and not parse_only and n_live:
         client = CedaClient(sleep_s=sleep_s)
     stats = FetchStats()
-    today = today or date.today()
     prices = [s for s in specs if s.endpoint == "prices"]
     qty_by_scope = {_scope(s): s for s in specs if s.endpoint == "quantities"}
     daily: dict[str, list[pd.DataFrame]] = {}
     mon: dict[str, list[pd.DataFrame]] = {}
+
+    def get(spec: CedaRequest) -> list[dict]:
+        live = not parse_only and in_scope(spec)
+        return fetch(spec, cc, paths.raw, client if live else None, stats, today,
+                     progress if (live or parse_only) else None, policy=policy)
+
     for s in prices:
-        if parse_only and not s.cache_path(paths.raw).exists():
-            continue
-        prow = fetch(s, cc, paths.raw, None if parse_only else client, stats, today, progress)
+        prow = get(s)
         qs = qty_by_scope.get(_scope(s))
-        qrow = []
-        if qs is not None and (not parse_only or qs.cache_path(paths.raw).exists()):
-            qrow = fetch(qs, cc, paths.raw, None if parse_only else client, stats, today, progress)
+        qrow = get(qs) if qs is not None else []
         df = normalise_rows(prow, qrow, s, cc)
         if not df.empty:
             (mon if s.calc == "m" else daily).setdefault(s.commodity_key, []).append(df)

@@ -1,0 +1,368 @@
+"""`farm refresh`: one call that rebuilds everything, plus the status file it leaves behind.
+
+Steps, in order (each timed and recorded in ``reports/refresh_status.json``):
+
+1. ingest       CEDA, incremental (cached chunks are reused; chunks ending within
+                ``recent_days`` of today are fetched again; ``full_refetch`` ignores the cache)
+2. build-db     data/karur.duckdb
+3. seasonality  reports/seasonality*.csv + seasonality.png
+4. harvest-dist reports/harvest_dist.csv (every enabled crop x planting month)
+5. simulate     reports/plan.csv, plan_summary.json, calendar.png
+6. report       reports/latest.md
+
+The CLI (``farm refresh``) and the Streamlit UI call :func:`run_refresh`; the
+standalone commands (``farm seasonality`` ...) call the same ``step_*`` functions.
+"""
+
+from __future__ import annotations
+
+import json
+import time
+import traceback
+from dataclasses import asdict, dataclass, field
+from datetime import date, datetime
+from pathlib import Path
+from typing import Callable, Optional
+
+import duckdb
+
+from farm.config import Paths, load_crops, load_markets, load_plots
+from farm.db import SYNTHETIC_SOURCE, build_db, load_prices
+
+STATUS_FILE = "refresh_status.json"
+STEPS = ("ingest", "build-db", "seasonality", "harvest-dist", "simulate", "report")
+#: warn when the newest price is older than this (CEDA itself lags ~13 months)
+STALE_DAYS = 450
+
+Log = Callable[[str], None]
+
+
+def _now() -> str:
+    return datetime.now().isoformat(timespec="seconds")
+
+
+def default_plan_start(today: date | None = None) -> date:
+    """1st of next month (the `farm simulate` default)."""
+    t = today or date.today()
+    return date(t.year + (t.month == 12), t.month % 12 + 1, 1)
+
+
+# --------------------------------------------------------------------------
+# Options
+# --------------------------------------------------------------------------
+
+
+@dataclass
+class SimOptions:
+    """The `farm simulate` flags (same names and defaults)."""
+
+    start: Optional[date] = None
+    horizon_days: int = 365
+    max_share: float = 0.40
+    min_gap_days: int = 14
+    max_plots_per_batch: int = 2
+    labour_cap: float = 3.0
+    risk_aversion: float = 0.5
+    min_p10: float = 0.0
+    restarts: int = 30
+    draws: int = 4000
+    yield_cv: float = 0.15
+    seed: int = 7
+    include_multi_year: bool = False
+    max_multi_year_share: Optional[float] = None
+
+    def params(self):
+        from farm.analysis.simulate import SimParams
+        return SimParams(
+            start=self.start or default_plan_start(), horizon_days=self.horizon_days,
+            max_share=self.max_share, min_gap_days=self.min_gap_days,
+            max_plots_per_batch=self.max_plots_per_batch, labour_cap_acres=self.labour_cap,
+            risk_aversion=self.risk_aversion, min_p10=self.min_p10, restarts=self.restarts,
+            n_draws=self.draws, yield_cv=self.yield_cv, seed=self.seed,
+            include_multi_year=self.include_multi_year,
+            max_multi_year_share=self.max_multi_year_share)
+
+
+@dataclass
+class RefreshOptions:
+    skip_ingest: bool = False
+    profile: str = "quick"              # quick | full
+    full_refetch: bool = False          # ignore the raw cache entirely
+    ingest_start: date = date(2015, 1, 1)
+    ingest_end: Optional[date] = None   # default today
+    sleep_s: float = 0.75
+    recent_days: Optional[int] = None   # default ceda.REFRESH_RECENT_DAYS
+    include_synthetic: str = "auto"
+    sim: SimOptions = field(default_factory=SimOptions)
+
+
+# --------------------------------------------------------------------------
+# Steps (shared with the standalone CLI commands)
+# --------------------------------------------------------------------------
+
+
+def step_build_db(paths: Paths, include_synthetic: str = "auto") -> dict:
+    info = build_db(paths, include_synthetic=include_synthetic)
+    return {k: (str(v) if isinstance(v, (date, datetime)) else v) for k, v in info.items()}
+
+
+def step_seasonality(paths: Paths, data=None, commodities: list[str] | None = None) -> dict:
+    from farm.analysis import seasonality as S
+    data = data or load_prices(paths)
+    df = data.df if not commodities else data.df[data.df["commodity"].isin(commodities)]
+    idx = S.seasonal_index(df)
+    paths.reports.mkdir(exist_ok=True)
+    idx.to_csv(paths.reports / "seasonality_index.csv", index=False)
+    summ = S.summary(df)
+    summ.to_csv(paths.reports / "seasonality_summary.csv", index=False)
+    png = S.plot_small_multiples(idx, paths.reports / "seasonality.png",
+                                 "SYNTHETIC DATA" if data.is_synthetic else "")
+    return {"index_rows": len(idx), "series": int(len(summ)), "summary": summ,
+            "files": [str(paths.reports / "seasonality_index.csv"),
+                      str(paths.reports / "seasonality_summary.csv"), str(png)]}
+
+
+def step_harvest_dist(paths: Paths, data=None, include_multi_year: bool = False, day: int = 1,
+                      crops: list[str] | None = None) -> dict:
+    from farm.analysis import harvest_dist as H
+    from farm.analysis.common import local_markets
+    data = data or load_prices(paths)
+    cfg = load_crops(paths.config / "crops.yaml")
+    mk = local_markets(load_markets(paths.config / "markets.yaml"))
+    t = H.table_all(data.df, cfg, mk, day=day, crops=crops, include_multi_year=include_multi_year)
+    paths.reports.mkdir(exist_ok=True)
+    out = paths.reports / "harvest_dist.csv"
+    t.to_csv(out, index=False)
+    return {"rows": len(t), "crops": int(t["crop"].nunique()) if len(t) else 0, "table": t,
+            "files": [str(out)]}
+
+
+def step_simulate(paths: Paths, opts: SimOptions, data=None) -> dict:
+    from farm.analysis import simulate as SIM
+    from farm.analysis.common import local_markets
+    data = data or load_prices(paths)
+    cfg = load_crops(paths.config / "crops.yaml")
+    plots = load_plots(paths.config / "plots.yaml")
+    mk = local_markets(load_markets(paths.config / "markets.yaml"))
+    p = opts.params()
+    res = SIM.optimise(data.df, cfg, plots, mk, p)
+    files = SIM.save_result(res, paths.reports, data.is_synthetic)
+    png = SIM.plot_calendar(res, p, paths.reports / "calendar.png",
+                            "SYNTHETIC DATA" if data.is_synthetic else "")
+    return {"plantings": len(res.assignments), "metrics": res.metrics, "result": res, "params": p,
+            "files": [str(files["csv"]), str(files["json"]), str(png)]}
+
+
+def step_report(paths: Paths, data=None) -> dict:
+    from farm.analysis.report import build_report
+    data = data or load_prices(paths)
+    path = build_report(paths, data, load_crops(paths.config / "crops.yaml"),
+                        load_markets(paths.config / "markets.yaml"),
+                        paths.reports / "plan.csv", paths.reports / "plan_summary.json")
+    return {"files": [str(path)]}
+
+
+def step_ingest(paths: Paths, opts: RefreshOptions, log: Log,
+                confirm: Callable[[dict], bool] | None = None, client=None) -> dict:
+    """Incremental CEDA ingest for a profile. ``confirm(plan_summary)`` is asked before a
+    ``full`` profile starts; returning False skips the step."""
+    from farm.ingest import ceda as C
+    today = date.today()
+    end = opts.ingest_end or today
+    cc = C.load_ceda_config(paths.config / "ceda_ids.yaml")
+    policy = C.CachePolicy(recent_days=opts.recent_days if opts.recent_days is not None
+                           else C.REFRESH_RECENT_DAYS, max_age_hours=20.0, force=opts.full_refetch)
+    full_plan = C.plan_profile(cc, paths, "full", opts.ingest_start, end)
+    scope_keys = {s for s in C.plan_profile(cc, paths, opts.profile, opts.ingest_start, end)}
+    kw = dict(specs=full_plan, fetch_scope=lambda s: s in scope_keys, policy=policy,
+              sleep_s=opts.sleep_s, today=today)
+    plan = C.run_ingest(paths, opts.ingest_start, end, dry_run=True, progress=lambda m: None, **kw)
+    n = plan["requests_not_cached"]
+    log(f"profile {opts.profile}: {plan['requests']:,} requests in scope, {n:,} to fetch "
+        f"(ETA ~{plan['estimated_minutes']} min at {opts.sleep_s}s/request)"
+        + (" [--full: ignoring cache]" if opts.full_refetch else ""))
+    log("  " + ", ".join(f"{k}: {v:,}" for k, v in sorted(plan["by_endpoint"].items())))
+    if n and opts.profile == "full" and confirm is not None and not confirm(plan):
+        return {"status": "skipped", "reason": "not confirmed", "plan": plan}
+    if n and client is None:
+        C.preflight(cc.base_url)
+    summary = C.run_ingest(paths, opts.ingest_start, end, client=client, progress=None, **kw)
+    stats = summary.get("stats", {})
+    log(f"fetched {stats.get('fetched', 0):,}, cached {stats.get('cached', 0):,}, "
+        f"failed {stats.get('failed', 0):,}, rows {stats.get('rows', 0):,}")
+    return {"status": "ok", "plan": {k: plan[k] for k in ("requests", "requests_not_cached",
+                                                          "estimated_minutes")},
+            "stats": {k: v for k, v in stats.items() if k != "capped_chunks"},
+            "capped_chunks": len(stats.get("capped_chunks", [])),
+            "rows_daily": sum(summary.get("rows", {}).values()),
+            "rows_monthly": sum(summary.get("rows_monthly", {}).values())}
+
+
+# --------------------------------------------------------------------------
+# Data status
+# --------------------------------------------------------------------------
+
+
+def data_status(paths: Paths) -> dict:
+    """What is in data/karur.duckdb: source (synthetic/real), rows, date range."""
+    out: dict = {"db_exists": paths.duckdb.exists(), "data_source": "none", "sources": {},
+                 "rows": 0, "rows_monthly": 0, "earliest_date": None, "latest_date": None,
+                 "latest_monthly": None, "built_at": None}
+    if not paths.duckdb.exists():
+        return out
+    con = duckdb.connect(str(paths.duckdb), read_only=True)
+    try:
+        tables = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
+        n, lo, hi = con.execute("SELECT count(*), min(date), max(date) FROM prices").fetchone()
+        out.update(rows=int(n), earliest_date=str(lo) if lo else None, latest_date=str(hi) if hi else None)
+        out["sources"] = {k: int(v) for k, v in
+                          con.execute("SELECT source, count(*) FROM prices GROUP BY 1 ORDER BY 1").fetchall()}
+        if "prices_monthly" in tables:
+            m, mhi = con.execute("SELECT count(*), max(month) FROM prices_monthly").fetchone()
+            out.update(rows_monthly=int(m), latest_monthly=str(mhi) if mhi else None)
+        if "meta" in tables:
+            out["built_at"] = con.execute("SELECT built_at FROM meta").fetchone()[0]
+    finally:
+        con.close()
+    srcs = set(out["sources"])
+    out["data_source"] = ("synthetic" if srcs == {SYNTHETIC_SOURCE}
+                          else "mixed" if SYNTHETIC_SOURCE in srcs else "real" if srcs else "none")
+    return out
+
+
+def status_path(paths: Paths) -> Path:
+    return paths.reports / STATUS_FILE
+
+
+def read_status(paths: Paths) -> dict | None:
+    p = status_path(paths)
+    if not p.exists():
+        return None
+    try:
+        return json.loads(p.read_text(encoding="utf-8"))
+    except json.JSONDecodeError:
+        return None
+
+
+# --------------------------------------------------------------------------
+# Orchestration
+# --------------------------------------------------------------------------
+
+
+def _jsonable(d: dict) -> dict:
+    """Drop the heavy in-memory objects the step functions return for the CLI/UI."""
+    return {k: v for k, v in d.items() if k not in ("result", "table", "summary", "params")}
+
+
+def run_refresh(paths: Paths, opts: RefreshOptions, log: Log = print,
+                confirm: Callable[[dict], bool] | None = None, client=None) -> dict:
+    """Run every step, write reports/refresh_status.json and return it.
+
+    A failed ingest (e.g. no network) is recorded as a warning and the model is rebuilt
+    from the data already on disk; a failure in any later step stops the run.
+    """
+    t0 = time.monotonic()
+    status: dict = {"started_at": _now(), "finished_at": None, "seconds": None, "ok": False,
+                    "options": json.loads(json.dumps(asdict(opts), default=str)),
+                    "steps": [], "warnings": []}
+    warn = status["warnings"]
+    data = None
+
+    def banner(i: int, name: str) -> None:
+        log(f"==== [{i}/{len(STEPS)}] {name} ====")
+
+    def run(i: int, name: str, fn: Callable[[], dict], fatal: bool = True) -> dict | None:
+        banner(i, name)
+        rec = {"step": name, "status": "running", "started_at": _now()}
+        s0 = time.monotonic()
+        try:
+            out = fn() or {}
+            rec["status"] = out.pop("status", "ok") if isinstance(out, dict) else "ok"
+            rec["details"] = _jsonable(out)
+        except Exception as exc:  # noqa: BLE001 - recorded in the status file
+            rec["status"] = "error"
+            rec["error"] = f"{type(exc).__name__}: {exc}"
+            rec["traceback"] = traceback.format_exc(limit=4)
+            out = None
+        rec["finished_at"] = _now()
+        rec["seconds"] = round(time.monotonic() - s0, 2)
+        status["steps"].append(rec)
+        log(f"     {name}: {rec['status']} in {rec['seconds']:.1f}s"
+            + (f" - {rec['error']}" if rec.get("error") else ""))
+        if rec["status"] == "error" and fatal:
+            raise _Stop(rec["error"])
+        return out
+
+    try:
+        if opts.skip_ingest:
+            banner(1, "ingest")
+            status["steps"].append({"step": "ingest", "status": "skipped", "reason": "--skip-ingest",
+                                    "started_at": _now(), "finished_at": _now(), "seconds": 0.0})
+            log("     ingest: skipped (--skip-ingest)")
+        else:
+            r = run(1, "ingest", lambda: step_ingest(paths, opts, log, confirm, client), fatal=False)
+            rec = status["steps"][-1]
+            if rec["status"] == "error":
+                warn.append(f"ingest failed ({rec['error']}); modelled the data already on disk")
+            elif rec["status"] == "skipped":
+                warn.append(f"ingest skipped ({rec.get('details', {}).get('reason', '')})")
+            elif r:
+                st = r.get("stats", {})
+                if st.get("failed"):
+                    warn.append(f"ingest: {st['failed']} request(s) failed; re-run `farm refresh` to retry")
+                if r.get("capped_chunks"):
+                    warn.append(f"ingest: {r['capped_chunks']} chunk(s) hit the 500-row cap and were split")
+        run(2, "build-db", lambda: step_build_db(paths, opts.include_synthetic))
+        data = load_prices(paths)
+        run(3, "seasonality", lambda: step_seasonality(paths, data))
+        run(4, "harvest-dist", lambda: step_harvest_dist(paths, data, opts.sim.include_multi_year))
+        sim = run(5, "simulate", lambda: step_simulate(paths, opts.sim, data))
+        if sim and not sim["metrics"].get("meets_min_p10", True):
+            warn.append(f"simulate: no plan met --min-p10 {opts.sim.min_p10:,.0f}; kept the best p10")
+        run(6, "report", lambda: step_report(paths, data))
+        status["ok"] = True
+    except _Stop as exc:
+        warn.append(f"stopped: {exc}")
+
+    ds = data_status(paths)
+    status["data"] = ds
+    status["data_source"] = ds["data_source"]
+    status["latest_data_date"] = ds["latest_date"]
+    status["row_counts"] = {"prices": ds["rows"], "prices_monthly": ds["rows_monthly"],
+                            **{f"source:{k}": v for k, v in ds["sources"].items()}}
+    if ds["data_source"] in ("synthetic", "mixed"):
+        warn.insert(0, "SYNTHETIC DATA: the model ran on `farm dev-synth` prices, not real mandi prices")
+    if ds["latest_date"] and ds["data_source"] != "synthetic":
+        age = (date.today() - date.fromisoformat(ds["latest_date"][:10])).days
+        if age > STALE_DAYS:
+            warn.append(f"latest price is {ds['latest_date']} ({age} days old); CEDA lags ~13 months - "
+                        "fill recent months with `farm ingest --from-csv`")
+    status["finished_at"] = _now()
+    status["seconds"] = round(time.monotonic() - t0, 2)
+    paths.reports.mkdir(parents=True, exist_ok=True)
+    status_path(paths).write_text(json.dumps(status, indent=2, default=str), encoding="utf-8")
+    log(f"==== done in {status['seconds']:.1f}s: {'OK' if status['ok'] else 'FAILED'}; "
+        f"wrote {status_path(paths)} ====")
+    for w in warn:
+        log(f"WARNING: {w}")
+    return status
+
+
+class _Stop(Exception):
+    pass
+
+
+def plan_start_from_summary(paths: Paths) -> date | None:
+    """Horizon start of the saved plan (reports/plan_summary.json), if any."""
+    p = paths.reports / "plan_summary.json"
+    if not p.exists():
+        return None
+    try:
+        return date.fromisoformat(json.loads(p.read_text())["params"]["start"][:10])
+    except (KeyError, ValueError, json.JSONDecodeError):
+        return None
+
+
+__all__ = ["RefreshOptions", "SimOptions", "run_refresh", "read_status", "data_status",
+           "step_build_db", "step_seasonality", "step_harvest_dist", "step_simulate", "step_report",
+           "step_ingest", "STEPS", "default_plan_start", "plan_start_from_summary"]
