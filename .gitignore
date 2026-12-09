@@ -13,6 +13,8 @@ data/raw/
 data/parquet/*
 !data/parquet/synthetic/
 !data/.gitkeep
+# Hand-curated annual price series for crops with no mandi data: committed on purpose
+!data/manual/
 
 # Generated reports are committed so the repo shows sample output
 

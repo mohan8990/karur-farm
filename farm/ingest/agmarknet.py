@@ -539,7 +539,7 @@ def run_ingest(
     ids = load_ids(paths.config / "agmarknet_ids.yaml")
     markets = load_markets(paths.config / "markets.yaml")
     crops = load_crops(paths.config / "crops.yaml")
-    local = [c.commodity for c in crops.crops.values() if c.enabled]
+    local = [c.commodity for c in crops.crops.values() if c.enabled and c.price_source == "agmarknet"]
     cm = commodities_for_markets(markets, local)
     if commodities:
         cm = {k: v for k, v in cm.items() if k in commodities}

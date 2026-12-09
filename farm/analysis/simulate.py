@@ -4,25 +4,38 @@ Decision framing
 ----------------
 We do not try to predict *the* price. We choose a planting calendar (plot ->
 sequence of (crop, planting date)) over a 12-month horizon and evaluate it
-against the empirical distribution of harvest-window prices from past years.
+against a distribution of possible harvest prices.
 
-Price model (bootstrap)
------------------------
-For every crop x candidate planting date we compute the harvest-window median
-mandi price in each historical year (see harvest_dist). A bootstrap draw picks
-ONE historical year and applies it to every planting in the calendar, which
-preserves cross-crop correlation within a year (a bad onion year hits all onion
-plots at once). Each planting also gets independent multiplicative yield noise
-(lognormal, ``yield_cv``). Missing years for a crop/date are filled with that
-crop/date's median across available years.
+Price models (one per crop, ``price_source`` in crops.yaml)
+-----------------------------------------------------------
+* ``agmarknet`` (empirical bootstrap). For every crop x candidate planting date we
+  compute the harvest-window median mandi price in each historical year (see
+  harvest_dist). A bootstrap draw picks ONE historical year and applies it to every
+  planting in the calendar, which preserves cross-crop correlation within a year (a
+  bad onion year hits all onion plots at once). Missing years for a crop/date are
+  filled with that crop/date's median across available years. Multi-year crops use
+  the median price over their ``harvest_months`` in each calendar year; harvest k of
+  a planting uses historical year (drawn year + k), i.e. a block bootstrap that keeps
+  the year-to-year sequence.
+* ``manual_annual``: data/manual/<crop>.csv. Each (crop, harvest year) in a draw
+  gets one year sampled from the sparse annual series times log-normal jitter
+  (``manual_jitter_sigma``, mean-preserving). Plantings of the same crop harvesting
+  in the same calendar year share the draw.
+* ``scenario``: each (crop, harvest year) in a draw samples one row of the
+  ``scenarios`` table (price and yield multiplier).
 
-Per planting, per draw:
-    margin = acres * (yield_t * 10 * noise * price_rs_per_quintal * farmgate_discount - cost_per_acre)
+Per planting, per draw (sub-annual):
+    margin = acres * (yield_units * noise * yield_mult * price * farmgate_discount - cost_per_acre)
+Multi-year crops: establishment cost at planting, recurring cost at the start of
+each year of life, and one harvest per year from ``years_to_first_harvest`` (scaled
+by ``yield_ramp``) until ``crop_life_years``. Each harvest gets independent
+lognormal yield noise (``yield_cv``).
 
-Metrics: expected total margin, p10 (a 1-in-10 bad year), probability of a
-loss, and the max drawdown of the cumulative cash curve (costs booked on the
-planting date, revenue at the middle of the harvest window) - roughly the
-working capital at risk.
+Metrics: expected total margin (full life of every planting, including multi-year
+ones), p10 (a 1-in-10 bad year), probability of a loss, the max drawdown of the
+cumulative cash curve (costs booked on the planting date, revenue at the middle of
+each harvest window) - roughly the working capital at risk - plus, when multi-year
+crops are present, an annual-equivalent margin (multi-year life margin / life).
 
 Optimiser (greedy + random restarts)
 ------------------------------------
@@ -30,20 +43,21 @@ Plots are filled in time order: whichever plot becomes free earliest picks the
 feasible (crop, planting week) with the best *risk-adjusted margin per
 occupied day*:
 
-    score = (mean - risk_aversion * (mean - p10)) / (wait + duration + turnaround)
+    score = (mean - risk_aversion * (mean - p10)) / (wait + occupied_days + turnaround)
 
-Feasible means: crop allows the plot's soil; planting month allowed; the crop's
-share of land-time stays under ``max_share``; same-crop plantings on different
-dates are at least ``min_gap_days`` apart (up to ``max_plots_per_batch`` plots
-may share one date); and planted-plus-harvesting acres in every 14-day window
-stay under ``labour_cap_acres``. Labour load of a planting: its full
-acreage on the planting day; for single-harvest crops its full acreage on the
-harvest day; for multi-picking crops the acreage spread evenly over the picking
-span (acres / max(span, 14) per day), so a 0.3-acre brinjal plot picked over
-100 days loads each 14-day window with ~0.04 acres rather than 0.3. If nothing feasible has a positive score the
-plot stays fallow for a week. Restarts perturb scores and plot order; the
-kept plan is the highest expected margin among plans whose p10 >= ``min_p10``
-(else the highest p10).
+(occupied_days = crop_life_years x 365 for multi-year crops). Feasible means: crop
+allows the plot's soil; planting month allowed; the crop's share of land-time
+within the horizon stays under ``max_share``; same-crop plantings on different dates
+are at least ``min_gap_days`` apart (up to ``max_plots_per_batch`` plots may share one
+date); planted-plus-harvesting acres in every 14-day window stay under
+``labour_cap_acres``; and multi-year crops (only offered with
+``include_multi_year``) stay under ``max_multi_year_share`` of total acreage.
+Labour load of a planting: its full acreage on the planting day; for single-harvest
+crops its full acreage on the harvest day; for multi-picking (and multi-year) crops
+the acreage spread evenly over the picking span (acres / max(span, 14) per day). If
+nothing feasible has a positive score the plot stays fallow for a week. Restarts
+perturb scores and plot order; the kept plan is the highest expected margin among
+plans whose p10 >= ``min_p10`` (else the highest p10).
 """
 
 from __future__ import annotations
@@ -63,12 +77,13 @@ import pandas as pd  # noqa: E402
 
 from farm.analysis.common import crop_prices  # noqa: E402
 from farm.analysis.harvest_dist import (  # noqa: E402
-    SeriesWindowMedian, daily_series, harvest_window, safe_date,
+    MIN_OBS_PER_WINDOW, SeriesWindowMedian, daily_series, harvest_window, safe_date,
 )
 from farm.config import Crop, CropConfig, Market, Plot  # noqa: E402
 
 LABOUR_WINDOW_DAYS = 14
 MIN_YEARS = 3
+OPTION_SAMPLES = 1000   # draws used to score manual/scenario/multi-year options
 
 
 @dataclass
@@ -87,21 +102,24 @@ class SimParams:
     n_draws: int = 4000
     yield_cv: float = 0.15
     seed: int = 7
+    include_multi_year: bool = False
+    max_multi_year_share: float | None = None   # None -> crops.yaml defaults.max_multi_year_share
 
 
 @dataclass
 class Option:
-    """A crop planted on a given slot date, with its per-year margin per acre."""
+    """A crop planted on a given slot date, with its margin per acre across draws/years."""
 
     crop: str
     plant: date
     harvest_from: date
-    harvest_to: date
-    price_by_year: np.ndarray      # Rs/quintal, aligned to PriceBook.years
-    margin_per_acre: np.ndarray    # Rs/acre per historical year
+    harvest_to: date               # sub-annual: last harvest; multi-year: end of life
+    price_by_year: np.ndarray      # agmarknet sub-annual: Rs/quintal per PriceBook year
+    margin_per_acre: np.ndarray    # Rs/acre per historical year (or per sampled draw)
     mean: float
     p10: float
     n_real_years: int
+    multi_year: bool = False
 
 
 @dataclass
@@ -115,6 +133,7 @@ class Assignment:
     harvest_to: date
     exp_margin: float
     p10_margin: float
+    multi_year: bool = False
 
 
 @dataclass
@@ -130,56 +149,213 @@ class PlanResult:
         return pd.DataFrame([asdict(a) for a in self.assignments])
 
 
-class PriceBook:
-    """Per crop x planting date: harvest-window price in each historical year."""
+# --------------------------------------------------------------------------
+# Prices
+# --------------------------------------------------------------------------
 
-    def __init__(self, df: pd.DataFrame, cfg: CropConfig, markets: list[Market]) -> None:
+
+def annual_prices(s: pd.Series, years: list[int], months: list[int]) -> np.ndarray:
+    """Median of a daily series over ``months`` (all if empty) in each year; NaN if sparse."""
+    out = np.full(len(years), np.nan)
+    if s.empty:
+        return out
+    idx = s.index
+    sel = s if not months else s[idx.month.isin(months)]
+    g = sel.groupby(sel.index.year)
+    med = g.median()
+    cnt = g.size()
+    for i, y in enumerate(years):
+        if y in med.index and cnt[y] >= MIN_OBS_PER_WINDOW:
+            out[i] = float(med[y])
+    return out
+
+
+class PriceBook:
+    """Historical mandi prices per crop (agmarknet crops) plus the manual/scenario tables."""
+
+    def __init__(self, df: pd.DataFrame, cfg: CropConfig, markets: list[Market],
+                 crops: dict[str, Crop] | None = None) -> None:
         self.cfg = cfg
+        self.crops = crops if crops is not None else cfg.enabled()
         self.series: dict[str, SeriesWindowMedian] = {}
+        self.raw: dict[str, pd.Series] = {}
         years: set[int] = set()
-        for key, crop in cfg.enabled().items():
-            wm = SeriesWindowMedian(daily_series(crop_prices(df, crop, markets)))
+        for key, crop in self.crops.items():
+            if crop.price_source != "agmarknet":
+                continue
+            s = daily_series(crop_prices(df, crop, markets))
+            self.raw[key] = s
+            wm = SeriesWindowMedian(s)
             self.series[key] = wm
             years.update(wm.years())
-        self.years = sorted(years)
-        self._cache: dict[tuple[str, int, int], tuple[np.ndarray, int]] = {}
+        self.years = sorted(years) or [0]
+        self._cache: dict[tuple, tuple[np.ndarray, int]] = {}
+
+    @property
+    def n_years(self) -> int:
+        return len(self.years)
 
     def prices(self, crop: Crop, month: int, day: int) -> tuple[np.ndarray, int]:
-        """(price vector over self.years with NaNs filled, number of real years)."""
-        k = (crop.key, month, day)
+        """Agmarknet sub-annual: (harvest-window price over self.years, NaNs filled; n real years)."""
+        k = ("w", crop.key, month, day)
         if k not in self._cache:
-            wm = self.series[crop.key]
+            wm = self.series.get(crop.key)
             pad = self.cfg.harvest_window_pad_days
             v = np.full(len(self.years), np.nan)
-            for i, y in enumerate(self.years):
-                s, e = harvest_window(safe_date(y, month, day), crop, pad)
-                v[i] = wm.median(s, e)
-            n = int(np.isfinite(v).sum())
-            if n:
-                v[~np.isfinite(v)] = np.nanmedian(v)
-            self._cache[k] = (v, n)
+            if wm is not None:
+                for i, y in enumerate(self.years):
+                    s, e = harvest_window(safe_date(y, month, day), crop, pad)
+                    v[i] = wm.median(s, e)
+            self._cache[k] = _fill(v)
         return self._cache[k]
+
+    def annual(self, crop: Crop) -> tuple[np.ndarray, int]:
+        """Agmarknet multi-year: (median over harvest_months per year, NaNs filled; n real)."""
+        k = ("a", crop.key)
+        if k not in self._cache:
+            v = annual_prices(self.raw.get(crop.key, pd.Series(dtype=float)), self.years,
+                              crop.harvest_months)
+            self._cache[k] = _fill(v)
+        return self._cache[k]
+
+    def evidence(self, crop: Crop, plant: date) -> int:
+        """Number of independent price observations behind this crop's price model."""
+        if crop.price_source == "agmarknet":
+            return (self.annual(crop) if crop.multi_year else self.prices(crop, plant.month, plant.day))[1]
+        if crop.price_source == "manual_annual":
+            return len(crop.manual_prices)
+        return 10 ** 6  # scenario: a fully specified distribution
+
+
+def _fill(v: np.ndarray) -> tuple[np.ndarray, int]:
+    n = int(np.isfinite(v).sum())
+    if n:
+        v = v.copy()
+        v[~np.isfinite(v)] = np.nanmedian(v)
+    return v, n
+
+
+class DrawContext:
+    """Shared randomness for one bootstrap: historical-year index per draw plus cached
+    manual/scenario draws per (crop, harvest calendar year)."""
+
+    def __init__(self, book: PriceBook, n: int, rng: np.random.Generator,
+                 ydraw: np.ndarray | None = None) -> None:
+        self.book = book
+        self.n = n
+        self.rng = rng
+        self.ydraw = ydraw if ydraw is not None else rng.integers(0, book.n_years, n)
+        self._cache: dict[tuple[str, int], tuple[np.ndarray, np.ndarray]] = {}
+
+    def prices(self, crop: Crop, plant: date, k: int, offset_years: float) -> tuple[np.ndarray, np.ndarray]:
+        """(price per draw in Rs per price unit, yield multiplier per draw) for harvest k."""
+        ones = np.ones(self.n)
+        if crop.price_source == "agmarknet":
+            if crop.multi_year:
+                v, _ = self.book.annual(crop)
+                return v[(self.ydraw + k) % len(v)], ones
+            v, _ = self.book.prices(crop, plant.month, plant.day)
+            return v[self.ydraw], ones
+        hy = (plant + timedelta(days=int(round(offset_years * 365)))).year
+        key = (crop.key, hy)
+        if key not in self._cache:
+            if crop.price_source == "manual_annual":
+                vals = np.array(list(crop.manual_prices.values()), dtype=float)
+                base = vals[self.rng.integers(0, len(vals), self.n)]
+                s = crop.manual_jitter_sigma
+                jit = self.rng.lognormal(-s * s / 2, s, self.n) if s > 0 else ones
+                self._cache[key] = (base * jit, ones)
+            else:  # scenario
+                probs = np.array([sc.probability for sc in crop.scenarios])
+                idx = self.rng.choice(len(probs), size=self.n, p=probs / probs.sum())
+                price = np.array([sc.price for sc in crop.scenarios])[idx]
+                ym = np.array([sc.yield_multiplier for sc in crop.scenarios])[idx]
+                self._cache[key] = (price, ym)
+        return self._cache[key]
+
+
+def planting_cashflows(
+    crop: Crop, plant: date, ctx: DrawContext, irrigation: str,
+    rng: np.random.Generator | None = None, yield_cv: float = 0.0,
+) -> list[tuple[int, np.ndarray]]:
+    """Per-acre cash events [(days after planting, Rs per draw)] for one planting."""
+    n = ctx.n
+    sigma = np.sqrt(np.log(1 + yield_cv ** 2)) if yield_cv > 0 else 0.0
+
+    def noise() -> np.ndarray:
+        if sigma and rng is not None:
+            return rng.lognormal(-sigma ** 2 / 2, sigma, n)
+        return np.ones(n)
+
+    q = crop.yield_units(irrigation) * crop.farmgate_discount
+    events: list[tuple[int, np.ndarray]] = []
+    if not crop.multi_year:
+        price, ym = ctx.prices(crop, plant, 0, crop.duration_days / 365)
+        events.append((0, np.full(n, -crop.total_cost_per_acre)))
+        t_rev = crop.duration_days - crop.harvest_span_days // 2
+        events.append((t_rev, q * price * ym * noise()))
+        return events
+    events.append((0, np.full(n, -crop.establishment_cost)))
+    for yr, frac in crop.recurring_schedule():
+        events.append((int(round(yr * 365)), np.full(n, -crop.total_cost_per_acre * frac)))
+    for k, off in enumerate(crop.harvest_offsets_years()):
+        price, ym = ctx.prices(crop, plant, k, off)
+        t = int(round(off * 365)) + crop.harvest_span_days // 2
+        events.append((t, q * crop.ramp(k) * price * ym * noise()))
+    return events
+
+
+def margin_samples(crop: Crop, plant: date, ctx: DrawContext, irrigation: str) -> np.ndarray:
+    return np.sum([e[1] for e in planting_cashflows(crop, plant, ctx, irrigation)], axis=0)
+
+
+def occupancy(crop: Crop, plant: date) -> tuple[date, date]:
+    """(first harvest, plot released) - the harvest window for sub-annual crops."""
+    if not crop.multi_year:
+        return harvest_window(plant, crop, 0)
+    first = plant + timedelta(days=int(round(crop.years_to_first_harvest * 365)))
+    return first, plant + timedelta(days=crop.occupancy_days)
+
+
+def make_option(book: PriceBook, crop: Crop, plant: date, irrigation: str, seed: int) -> Option:
+    hf, ht = occupancy(crop, plant)
+    n_real = book.evidence(crop, plant)
+    if crop.price_source == "agmarknet" and not crop.multi_year:
+        price, n_real = book.prices(crop, plant.month, plant.day)
+        ctx = DrawContext(book, book.n_years, np.random.default_rng(seed),
+                          ydraw=np.arange(book.n_years))
+    else:
+        price = np.zeros(0)
+        ctx = DrawContext(book, OPTION_SAMPLES, np.random.default_rng(seed))
+    m = margin_samples(crop, plant, ctx, irrigation)
+    return Option(crop.key, plant, hf, ht, price, m, float(m.mean()), float(np.percentile(m, 10)),
+                  n_real, crop.multi_year)
 
 
 def build_options(book: PriceBook, cfg: CropConfig, p: SimParams) -> list[Option]:
-    """All (crop, weekly slot) options inside the horizon with >= MIN_YEARS of evidence."""
+    """All (crop, weekly slot) options inside the horizon with enough price evidence.
+
+    Sub-annual crops must finish harvesting inside the horizon; multi-year crops only
+    need to be planted inside it.
+    """
     opts = []
     end = p.start + timedelta(days=p.horizon_days)
-    irr = cfg.irrigation
-    for key, crop in cfg.enabled().items():
+    for key, crop in book.crops.items():
         d = p.start
         while d < end:
             if d.month in crop.planting_months:
-                hf, ht = harvest_window(d, crop, 0)
-                if ht <= end:
-                    price, n = book.prices(crop, d.month, d.day)
-                    if n >= MIN_YEARS:
-                        rev = crop.yield_t(irr) * 10.0 * price * crop.farmgate_discount
-                        m = rev - crop.total_cost_per_acre
-                        opts.append(Option(key, d, hf, ht, price, m, float(m.mean()),
-                                           float(np.percentile(m, 10)), n))
+                _, ht = occupancy(crop, d)
+                if crop.multi_year or ht <= end:
+                    need = MIN_YEARS if crop.price_source == "agmarknet" else 2
+                    if book.evidence(crop, d) >= need:
+                        opts.append(make_option(book, crop, d, cfg.irrigation,
+                                                p.seed + 31 * len(opts)))
             d += timedelta(days=p.slot_step_days)
     return opts
+
+
+def scoped_crops(cfg: CropConfig, p: SimParams) -> dict[str, Crop]:
+    return cfg.enabled(include_multi_year=p.include_multi_year)
 
 
 # --------------------------------------------------------------------------
@@ -188,7 +364,7 @@ def build_options(book: PriceBook, cfg: CropConfig, p: SimParams) -> list[Option
 
 
 def evaluate(
-    assignments: list[Assignment], book_years: list[int], opt_index: dict[tuple[str, date], Option],
+    assignments: list[Assignment], book: PriceBook, opt_index: dict[tuple[str, date], Option],
     cfg: CropConfig, p: SimParams, rng: np.random.Generator | None = None,
 ) -> dict:
     """Bootstrap the whole calendar. Same historical year applied to all plantings per draw."""
@@ -197,27 +373,35 @@ def evaluate(
     if not assignments:
         return {"expected_margin": 0.0, "p10_margin": 0.0, "p50_margin": 0.0, "p90_margin": 0.0,
                 "prob_loss": 0.0, "max_drawdown_mean": 0.0, "max_drawdown_p90": 0.0,
-                "peak_working_capital_mean": 0.0, "n_plantings": 0, "planted_acres": 0.0}
-    ny = len(book_years)
-    ydraw = rng.integers(0, ny, nd)
-    sigma = np.sqrt(np.log(1 + p.yield_cv ** 2))
+                "peak_working_capital_mean": 0.0, "n_plantings": 0, "planted_acres": 0.0,
+                "multi_year_plantings": 0, "multi_year_acres": 0.0,
+                "expected_margin_sub_annual": 0.0, "expected_margin_multi_year_life": 0.0,
+                "expected_margin_annual_equivalent": 0.0}
+    ctx = DrawContext(book, nd, rng)
     events: list[tuple[int, np.ndarray]] = []
     total = np.zeros(nd)
+    sub = np.zeros(nd)
+    multi = np.zeros(nd)
+    multi_annual = np.zeros(nd)
     for a in assignments:
-        o = opt_index[(a.crop, a.plant)]
         crop = cfg.crops[a.crop]
-        noise = rng.lognormal(-sigma ** 2 / 2, sigma, nd)
-        rev = a.acres * crop.yield_t(cfg.irrigation) * 10 * crop.farmgate_discount * o.price_by_year[ydraw] * noise
-        cost = a.acres * crop.total_cost_per_acre
-        total += rev - cost
-        t_cost = (a.plant - p.start).days
-        t_rev = (a.harvest_from - p.start).days + (a.harvest_to - a.harvest_from).days // 2
-        events.append((t_cost, np.full(nd, -cost)))
-        events.append((t_rev, rev))
+        off = (a.plant - p.start).days
+        cf = planting_cashflows(crop, a.plant, ctx, cfg.irrigation, rng=rng, yield_cv=p.yield_cv)
+        m = np.zeros(nd)
+        for t, amt in cf:
+            events.append((off + t, a.acres * amt))
+            m += a.acres * amt
+        total += m
+        if crop.multi_year:
+            multi += m
+            multi_annual += m / max(crop.crop_life_years, 1e-9)
+        else:
+            sub += m
     events.sort(key=lambda e: e[0])
     cash = np.cumsum(np.vstack([e[1] for e in events]), axis=0)
     runmax = np.maximum.accumulate(np.maximum(cash, 0.0), axis=0)
     dd = (runmax - cash).max(axis=0)
+    my = [a for a in assignments if cfg.crops[a.crop].multi_year]
     return {
         "expected_margin": float(total.mean()),
         "p10_margin": float(np.percentile(total, 10)),
@@ -229,6 +413,11 @@ def evaluate(
         "peak_working_capital_mean": float(np.maximum(-cash.min(axis=0), 0).mean()),
         "n_plantings": len(assignments),
         "planted_acres": float(sum(a.acres for a in assignments)),
+        "multi_year_plantings": len(my),
+        "multi_year_acres": float(sum(a.acres for a in my)),
+        "expected_margin_sub_annual": float(sub.mean()),
+        "expected_margin_multi_year_life": float(multi.mean()),
+        "expected_margin_annual_equivalent": float((sub + multi_annual).mean()),
     }
 
 
@@ -241,18 +430,22 @@ def labour_profile(o: Option, start: date, n_days: int) -> tuple[np.ndarray, np.
     """(window-start indices, load per acre) of one planting on the 14-day labour windows.
 
     Daily load per acre: 1.0 on the planting day; for single-harvest crops 1.0 on
-    the harvest day; for picking crops 1/max(span,14) per day of the span.
+    the harvest day; for picking crops (and multi-year crops) 1/max(span,14) per day
+    of the span. Days beyond the horizon are ignored.
     Window load L[t] = sum of daily load over [t, t + 14).
     """
     daily = np.zeros(n_days + LABOUR_WINDOW_DAYS)
+    last = len(daily) - 1
     pi = (o.plant - start).days
     hs, he = (o.harvest_from - start).days, (o.harvest_to - start).days
-    daily[pi] += 1.0
+    if 0 <= pi <= last:
+        daily[pi] += 1.0
     span = he - hs
     if span <= 0:
-        daily[he] += 1.0
-    else:
-        daily[hs:he + 1] += 1.0 / max(span + 1, LABOUR_WINDOW_DAYS)
+        if 0 <= he <= last:
+            daily[he] += 1.0
+    elif hs <= last:
+        daily[max(hs, 0):min(he, last) + 1] += 1.0 / max(span + 1, LABOUR_WINDOW_DAYS)
     csum = np.concatenate([[0.0], np.cumsum(daily)])
     t = np.arange(n_days)
     win = csum[np.minimum(t + LABOUR_WINDOW_DAYS, len(daily))] - csum[t]
@@ -266,19 +459,28 @@ class _State:
         self.p = p
         self.cfg = cfg
         self.H = p.horizon_days + 1
+        self.end = p.start + timedelta(days=p.horizon_days)
         self.labour = np.zeros(self.H)  # load of the 14-day window starting each day
         self.profiles = profiles
         self.share_used: dict[str, float] = {}
-        self.share_cap = p.max_share * sum(pl.acres for pl in plots) * p.horizon_days
+        total_acres = sum(pl.acres for pl in plots)
+        self.share_cap = p.max_share * total_acres * p.horizon_days
+        my_share = p.max_multi_year_share if p.max_multi_year_share is not None else cfg.max_multi_year_share
+        self.multi_cap = my_share * total_acres
+        self.multi_used = 0.0
         self.dates_by_crop: dict[str, dict[date, int]] = {}
         self.assignments: list[Assignment] = []
+
+    def _occ(self, plot: Plot, o: Option) -> float:
+        return plot.acres * (min(o.harvest_to, self.end) - o.plant).days
 
     def feasible(self, plot: Plot, o: Option) -> bool:
         crop = self.cfg.crops[o.crop]
         if plot.soil not in crop.soil_ok:
             return False
-        occ = plot.acres * (o.harvest_to - o.plant).days
-        if self.share_used.get(o.crop, 0.0) + occ > self.share_cap:
+        if o.multi_year and self.multi_used + plot.acres > self.multi_cap + 1e-9:
+            return False
+        if self.share_used.get(o.crop, 0.0) + self._occ(plot, o) > self.share_cap:
             return False
         for d, cnt in self.dates_by_crop.get(o.crop, {}).items():
             if d == o.plant:
@@ -294,13 +496,16 @@ class _State:
     def commit(self, plot: Plot, o: Option) -> None:
         idx, load = self.profiles[(o.crop, o.plant)]
         self.labour[idx] += plot.acres * load
-        self.share_used[o.crop] = self.share_used.get(o.crop, 0.0) + plot.acres * (o.harvest_to - o.plant).days
+        self.share_used[o.crop] = self.share_used.get(o.crop, 0.0) + self._occ(plot, o)
+        if o.multi_year:
+            self.multi_used += plot.acres
         dd = self.dates_by_crop.setdefault(o.crop, {})
         dd[o.plant] = dd.get(o.plant, 0) + 1
         self.assignments.append(Assignment(
             plot=plot.id, soil=plot.soil, acres=plot.acres, crop=o.crop, plant=o.plant,
             harvest_from=o.harvest_from, harvest_to=o.harvest_to,
-            exp_margin=round(o.mean * plot.acres), p10_margin=round(o.p10 * plot.acres)))
+            exp_margin=round(o.mean * plot.acres), p10_margin=round(o.p10 * plot.acres),
+            multi_year=o.multi_year))
 
 
 def greedy_plan(
@@ -354,7 +559,7 @@ def optimise(
     df: pd.DataFrame, cfg: CropConfig, plots: list[Plot], markets: list[Market], p: SimParams,
 ) -> PlanResult:
     """Greedy with random restarts; returns the best plan per the selection rule."""
-    book = PriceBook(df, cfg, markets)
+    book = PriceBook(df, cfg, markets, crops=scoped_crops(cfg, p))
     options = build_options(book, cfg, p)
     if not options:
         raise ValueError("no feasible (crop, planting date) options - is there price data "
@@ -367,7 +572,7 @@ def optimise(
     for r in range(max(1, p.restarts)):
         st = greedy_plan(plots, options, cfg, p, rng, noise=0.0 if r == 0 else 0.25,
                          profiles=profiles)
-        m = evaluate(st.assignments, book.years, idx, cfg, p,
+        m = evaluate(st.assignments, book, idx, cfg, p,
                      rng=np.random.default_rng(p.seed + 1000))  # common random numbers
         tried.append(m)
         ok = m["p10_margin"] >= p.min_p10
@@ -383,9 +588,13 @@ def optimise(
     m["restart_expected_range"] = [float(min(t["expected_margin"] for t in tried)),
                                    float(max(t["expected_margin"] for t in tried))]
     m["meets_min_p10"] = m["p10_margin"] >= p.min_p10
+    m["crops_considered"] = len(book.crops)
+    m["options"] = len(options)
     params = {k: (str(v) if isinstance(v, date) else v) for k, v in asdict(p).items()}
     params["irrigation"] = cfg.irrigation
     params["turnaround_days"] = cfg.turnaround_days
+    params["max_multi_year_share"] = (p.max_multi_year_share if p.max_multi_year_share is not None
+                                      else cfg.max_multi_year_share)
     st.assignments.sort(key=lambda a: (a.plot, a.plant))
     return PlanResult(st.assignments, m, params, book.years, labour=st.labour,
                       plots=[(pl.id, pl.soil) for pl in plots])
@@ -395,23 +604,25 @@ def evaluate_calendar(
     df: pd.DataFrame, cfg: CropConfig, plots: list[Plot], markets: list[Market],
     p: SimParams, calendar: pd.DataFrame,
 ) -> dict:
-    """Evaluate a user-supplied calendar (columns: plot, crop, plant [YYYY-MM-DD])."""
-    book = PriceBook(df, cfg, markets)
+    """Evaluate a user-supplied calendar (columns: plot, crop, plant [YYYY-MM-DD]).
+
+    Any crop in crops.yaml may appear, including multi-year and disabled ones.
+    """
+    used = {str(c): cfg.crops[str(c)] for c in calendar["crop"].unique()}
+    book = PriceBook(df, cfg, markets, crops=used)
     pl = {x.id: x for x in plots}
     idx: dict[tuple[str, date], Option] = {}
     assigns = []
     for row in calendar.itertuples(index=False):
         crop = cfg.crops[row.crop]
         d = pd.Timestamp(row.plant).date()
-        price, n = book.prices(crop, d.month, d.day)
-        hf, ht = harvest_window(d, crop, 0)
-        m = crop.yield_t(cfg.irrigation) * 10 * price * crop.farmgate_discount - crop.total_cost_per_acre
-        o = Option(crop.key, d, hf, ht, price, m, float(m.mean()), float(np.percentile(m, 10)), n)
+        o = make_option(book, crop, d, cfg.irrigation, p.seed)
         idx[(crop.key, d)] = o
         plot = pl[str(row.plot)]
-        assigns.append(Assignment(plot.id, plot.soil, plot.acres, crop.key, d, hf, ht,
-                                  round(o.mean * plot.acres), round(o.p10 * plot.acres)))
-    return evaluate(assigns, book.years, idx, cfg, p)
+        assigns.append(Assignment(plot.id, plot.soil, plot.acres, crop.key, d, o.harvest_from,
+                                  o.harvest_to, round(o.mean * plot.acres), round(o.p10 * plot.acres),
+                                  crop.multi_year))
+    return evaluate(assigns, book, idx, cfg, p)
 
 
 # --------------------------------------------------------------------------
@@ -429,21 +640,25 @@ def plot_calendar(res: PlanResult, p: SimParams, out_path: Path, title_note: str
     fig, (ax, ax2) = plt.subplots(2, 1, figsize=(13, 0.28 * max(len(plots), 8) + 2.6), sharex=True,
                                   gridspec_kw={"height_ratios": [max(len(plots), 8) * 0.28, 1.6]})
     ypos = {pl: i for i, pl in enumerate(plots)}
+    days = len(res.labour)
     for a in df.itertuples(index=False):
         x0 = (a.plant - p.start).days
-        w = (a.harvest_to - a.plant).days
-        hs = (a.harvest_from - p.start).days
+        x1 = min((a.harvest_to - p.start).days, days)
+        hs = min((a.harvest_from - p.start).days, days)
         y = ypos[a.plot]
-        ax.barh(y, w, left=x0, height=0.72, color="#b6d5f8", edgecolor="white", linewidth=1)
-        ax.barh(y, (a.harvest_to - a.harvest_from).days or 3, left=hs, height=0.72, color=BAR,
-                edgecolor="white", linewidth=1)
-        ax.text(x0 + 2, y, a.crop.replace("_", " "), va="center", ha="left", fontsize=6.5, color=INK)
+        multi = bool(getattr(a, "multi_year", False))
+        ax.barh(y, x1 - x0, left=x0, height=0.72, color="#b6d5f8", edgecolor="white", linewidth=1,
+                hatch="//" if multi else None)
+        if hs < days:
+            ax.barh(y, max(x1 - hs, 3), left=hs, height=0.72, color=BAR, edgecolor="white", linewidth=1)
+        label = a.crop.replace("_", " ") + (" (multi-year)" if multi else "")
+        ax.text(x0 + 2, y, label, va="center", ha="left", fontsize=6.5, color=INK)
     ax.set_yticks(range(len(plots)))
     ax.set_yticklabels([f"{pl} ({soil[pl]})" for pl in plots], fontsize=7, color=INK_2)
     ax.invert_yaxis()
     ax.set_title("Planting calendar (light = growing, dark = harvest window)"
                  + (f"   |   {title_note}" if title_note else ""), fontsize=10, color=INK, loc="left")
-    days = len(res.labour)
+    ax.set_xlim(0, days)
     ax2.plot(np.arange(days), res.labour, color=BAR, linewidth=2)
     ax2.axhline(p.labour_cap_acres, color=CAP, linewidth=1, linestyle=(0, (3, 2)))
     ax2.text(days, p.labour_cap_acres, " cap", color=INK_2, fontsize=7, va="center")

@@ -97,6 +97,9 @@ class HarvestDist:
     breakeven: float
     frac_below_breakeven: float
     yearly: dict[int, float]
+    price_source: str = "agmarknet"
+    price_unit: str = "Rs/quintal"
+    multi_year: bool = False
 
     def row(self) -> dict:
         d = self.__dict__.copy()
@@ -131,16 +134,78 @@ def distribution(
     )
 
 
+def exp_margin_per_acre(crop: Crop, price: float, irrigation: str) -> float:
+    """Expected margin per acre at a given price: per planting (sub-annual) or per year of
+    life (multi-year: whole-life margin / crop_life_years)."""
+    if not np.isfinite(price):
+        return float("nan")
+    rev = crop.life_units(irrigation) * crop.farmgate_discount * price
+    m = rev - crop.life_cost()
+    return m / crop.crop_life_years if crop.multi_year else m
+
+
+def _summary(crop: Crop, month: int, day: int, v: np.ndarray, label: tuple[str, str],
+             irrigation: str, yearly: dict[int, float], weights: np.ndarray | None = None) -> HarvestDist:
+    be = crop.breakeven_modal(irrigation)
+    if len(v) and weights is not None:
+        rng = np.random.default_rng(0)
+        v = rng.choice(v, size=20000, p=weights / weights.sum())
+    q = np.percentile(v, [10, 25, 50, 75, 90]) if len(v) else [np.nan] * 5
+    return HarvestDist(
+        crop=crop.key, plant_month=month, plant_day=day, harvest_from=label[0], harvest_to=label[1],
+        n_years=len(yearly), p10=float(q[0]), p25=float(q[1]), median=float(q[2]),
+        p75=float(q[3]), p90=float(q[4]), breakeven=float(be),
+        frac_below_breakeven=float(np.mean(v < be)) if len(v) else float("nan"),
+        yearly=yearly, price_source=crop.price_source, price_unit=crop.price_unit,
+        multi_year=crop.multi_year)
+
+
+def distribution_any(
+    df: pd.DataFrame, crop: Crop, markets: list[Market], month: int, day: int = 1, *,
+    irrigation: str = "flood", pad: int = 10,
+) -> HarvestDist:
+    """Harvest-price distribution for any price source.
+
+    agmarknet sub-annual -> :func:`distribution`; agmarknet multi-year -> median over
+    ``harvest_months`` per calendar year; manual_annual -> the annual series (Rs/quintal);
+    scenario -> the probability-weighted scenario prices (n_years = 0).
+    """
+    if crop.price_source == "agmarknet" and not crop.multi_year:
+        d = distribution(df, crop, markets, month, day, irrigation=irrigation, pad=pad)
+        return d
+    months = crop.harvest_months or list(range(1, 13))
+    label = (date(2001, min(months), 1).strftime("%b"), date(2001, max(months), 1).strftime("%b"))
+    if crop.price_source == "agmarknet":
+        s = daily_series(crop_prices(df, crop, markets))
+        years = sorted(set(s.index.year)) if not s.empty else []
+        from farm.analysis.simulate import annual_prices  # local import: avoid a cycle
+        v = annual_prices(s, years, crop.harvest_months)
+        yearly = {int(y): float(x) for y, x in zip(years, v) if np.isfinite(x)}
+        return _summary(crop, month, day, np.array(list(yearly.values())), label, irrigation, yearly)
+    if crop.price_source == "manual_annual":
+        yearly = {int(y): float(x) for y, x in sorted(crop.manual_prices.items())}
+        return _summary(crop, month, day, np.array(list(yearly.values())), ("annual", "series"),
+                        irrigation, yearly)
+    prices = np.array([sc.price for sc in crop.scenarios])
+    w = np.array([sc.probability for sc in crop.scenarios])
+    return _summary(crop, month, day, prices, ("scenario", "table"), irrigation, {}, weights=w)
+
+
 def table_all(
     df: pd.DataFrame, cfg: CropConfig, markets: list[Market], day: int = 1,
-    crops: list[str] | None = None,
+    crops: list[str] | None = None, include_multi_year: bool = False,
 ) -> pd.DataFrame:
-    """Every enabled crop x each allowed planting month."""
+    """Every enabled crop x each allowed planting month (agmarknet sub-annual crops), or one
+    row per crop where the price does not depend on the planting month (multi-year,
+    manual_annual, scenario)."""
     rows = []
-    for key, crop in cfg.enabled().items():
+    for key, crop in cfg.enabled(include_multi_year=include_multi_year).items():
         if crops and key not in crops:
             continue
-        for m in sorted(crop.planting_months):
-            rows.append(distribution(df, crop, markets, m, day, irrigation=cfg.irrigation,
-                                     pad=cfg.harvest_window_pad_days).row())
+        months = sorted(crop.planting_months)
+        if crop.multi_year or crop.price_source != "agmarknet":
+            months = months[:1]
+        for m in months:
+            rows.append(distribution_any(df, crop, markets, m, day, irrigation=cfg.irrigation,
+                                         pad=cfg.harvest_window_pad_days).row())
     return pd.DataFrame(rows)

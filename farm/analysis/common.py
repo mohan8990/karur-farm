@@ -9,11 +9,15 @@ from farm.schema import match_market
 
 
 def filter_commodity(df: pd.DataFrame, commodity: str, variety_filter: list[str] | None = None) -> pd.DataFrame:
-    """Rows for one commodity key, optionally restricted to varieties containing any filter string."""
+    """Rows for one commodity key, optionally restricted to varieties containing any filter string.
+
+    Rows with an EMPTY variety always pass the filter: aggregated sources (CEDA) carry no
+    variety, so e.g. CEDA 'Onion' mixes big and small onion (README: onion variety caveat).
+    """
     out = df[df["commodity"] == commodity]
     if variety_filter:
-        low = out["variety"].str.lower()
-        mask = pd.Series(False, index=out.index)
+        low = out["variety"].fillna("").astype(str).str.lower()
+        mask = low.str.strip() == ""
         for v in variety_filter:
             mask |= low.str.contains(v.lower(), regex=False)
         out = out[mask]

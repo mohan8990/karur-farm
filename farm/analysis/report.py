@@ -73,8 +73,11 @@ def build_report(
 
     # ---------------- assumptions
     out.append("## Assumptions (read first)\n")
-    out.append("""- **Agronomic and cost numbers in `config/crops.yaml` are PLACEHOLDERS**, not TNAU norms. Every
-  margin below inherits their error. Replace them before acting.
+    out.append("""- **Most agronomic and cost numbers in `config/crops.yaml` are PLACEHOLDERS.** Fields with a
+  `sources:` URL come from TNAU guides (research-station potentials / state averages), the rest
+  are guesses. Every margin below inherits their error. `farm crops --sources` shows which is which.
+- Crops without a mandi series are priced from `data/manual/<crop>.csv` (sparse annual farm-gate
+  prices + log-normal jitter) or from a `scenarios:` table in crops.yaml.
 - Prices are Agmarknet **modal** prices (Rs/quintal) at the configured *local* mandis
   (median across markets per day). Farm-gate realisation = modal x `farmgate_discount`
   (default 0.85) to cover commission, transport and grading.
@@ -118,7 +121,18 @@ def build_report(
             {"metric": "Plantings / planted acre-cycles",
              "value": f"{m['n_plantings']} / {m['planted_acres']:.1f}"},
             {"metric": "Meets p10 floor", "value": str(m.get("meets_min_p10"))},
-        ])))
+        ] + ([
+            {"metric": "Multi-year plantings / acres",
+             "value": f"{m['multi_year_plantings']} / {m['multi_year_acres']:.1f}"},
+            {"metric": "Expected margin: sub-annual / multi-year (whole life)",
+             "value": f"{rs(m['expected_margin_sub_annual'])} / {rs(m['expected_margin_multi_year_life'])}"},
+            {"metric": "Annual-equivalent margin (multi-year life margin / life)",
+             "value": rs(m["expected_margin_annual_equivalent"])},
+        ] if m.get("multi_year_plantings") else []))))
+        if not prm.get("include_multi_year"):
+            out.append("\n_Multi-year crops (jasmine, gloriosa, coconut, fruit trees, ...) were "
+                       "excluded; rerun `farm simulate --include-multi-year` to let the optimiser "
+                       f"use up to {prm.get('max_multi_year_share', 0.2):.0%} of the acreage for them._\n")
         if not plan.empty:
             mix = plan.groupby("crop").agg(plantings=("plot", "size"), acres=("acres", "sum"),
                                            exp_margin=("exp_margin", "sum"),
@@ -152,18 +166,25 @@ def build_report(
     out.append("Median modal price (Rs/quintal) in the harvest window across historical years, "
                "with the breakeven modal price implied by placeholder costs & yields. "
                "`exp margin/acre` = yield x median harvest price x farmgate discount - cost (placeholder yields & costs).\n")
-    hd = harvest_dist.table_all(df, cfg, loc)
+    include_my = bool(plan_json and plan_json.exists()
+                      and json.loads(plan_json.read_text())["params"].get("include_multi_year"))
+    hd = harvest_dist.table_all(df, cfg, loc, include_multi_year=include_my)
     if not hd.empty:
         crops = cfg.crops
         irr = cfg.irrigation
         hd["exp_margin_per_acre"] = [
-            crops[r.crop].yield_t(irr) * 10 * crops[r.crop].farmgate_discount * r.median
-            - crops[r.crop].total_cost_per_acre for r in hd.itertuples()]
+            harvest_dist.exp_margin_per_acre(crops[r.crop], r.median, irr) for r in hd.itertuples()]
         hd.to_csv(paths.reports / "harvest_dist.csv", index=False)
         for crop_key, g in hd.groupby("crop", sort=False):
             c = crops[crop_key]
-            out.append(f"### {c.display_name}  (`{crop_key}`, {c.duration_days} d, "
-                       f"breakeven ~ {rs(c.breakeven_modal(irr))}/qtl)\n")
+            unit = "nut" if c.unit_kind == "count" else "qtl"
+            life = (f"multi-year: {c.crop_life_years:g} y life, first harvest after "
+                    f"{c.years_to_first_harvest:g} y; margin is per year of life"
+                    if c.multi_year else f"{c.duration_days} d")
+            src = {"agmarknet": "mandi series", "manual_annual": f"manual annual series (data/manual/{crop_key}.csv)",
+                   "scenario": "scenario table (crops.yaml)"}[c.price_source]
+            out.append(f"### {c.display_name}  (`{crop_key}`, {life}; price: {src}; "
+                       f"breakeven ~ {rs(c.breakeven_modal(irr))}/{unit})\n")
             t = pd.DataFrame({
                 "plant": [f"{datetime(2001, m, 1):%b} {d}" for m, d in zip(g.plant_month, g.plant_day)],
                 "harvest window": g.harvest_from + " - " + g.harvest_to,

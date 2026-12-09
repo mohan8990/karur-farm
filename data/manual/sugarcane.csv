@@ -1,0 +1,18 @@
+# Sugarcane: Government of India Fair and Remunerative Price (FRP) at 10.25% basic recovery
+# (10% before 2022-23), converted to Rs per kg (Rs/quintal / 100). Year = first year of the
+# Oct-Sep sugar season. This is the MINIMUM mills must pay; Tamil Nadu has at times added a
+# state incentive (not included). Harvest & transport deductions are handled by
+# farmgate_discount in crops.yaml.
+year,price_rs_per_kg,source_url,note
+2015,2.30,https://website.rbi.org.in/documents/d/rbi/25t_hbs-2024-25_29082025,"RBI Handbook Table 25: FRP 230 Rs/qtl (2015-16)"
+2016,2.30,https://website.rbi.org.in/documents/d/rbi/25t_hbs-2024-25_29082025,"FRP 230 (2016-17)"
+2017,2.55,https://website.rbi.org.in/documents/d/rbi/25t_hbs-2024-25_29082025,"FRP 255 (2017-18)"
+2018,2.75,https://website.rbi.org.in/documents/d/rbi/25t_hbs-2024-25_29082025,"FRP 275 (2018-19)"
+2019,2.75,https://website.rbi.org.in/documents/d/rbi/25t_hbs-2024-25_29082025,"FRP 275 (2019-20)"
+2020,2.85,https://website.rbi.org.in/documents/d/rbi/25t_hbs-2024-25_29082025,"FRP 285 (2020-21)"
+2021,2.90,https://website.rbi.org.in/documents/d/rbi/25t_hbs-2024-25_29082025,"FRP 290 (2021-22)"
+2022,3.05,https://website.rbi.org.in/documents/d/rbi/25t_hbs-2024-25_29082025,"FRP 305 (2022-23)"
+2023,3.15,https://website.rbi.org.in/documents/d/rbi/25t_hbs-2024-25_29082025,"FRP 315 (2023-24)"
+2024,3.40,https://website.rbi.org.in/documents/d/rbi/25t_hbs-2024-25_29082025,"FRP 340 (2024-25)"
+2025,3.55,https://pib.gov.in/PressReleasePage.aspx?PRID=2125473,"FRP 355 (2025-26), CCEA 30 Apr 2025"
+2026,3.65,https://www.angelone.in/news/economy/sugarcane-frp-raised-to-365-quintal-for-2026-27-season-farmers-to-benefit-from-higher-returns,"FRP 365 (2026-27) per news report; confirm with PIB"

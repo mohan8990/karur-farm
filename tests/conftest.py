@@ -16,10 +16,16 @@ def fixtures() -> Path:
     return FIXTURES
 
 
+def copy_project(root: Path):
+    """Copy config/ and data/manual/ into ``root`` (data/reports otherwise empty)."""
+    shutil.copytree(REPO / "config", root / "config")
+    (root / "data").mkdir(exist_ok=True)
+    shutil.copytree(REPO / "data" / "manual", root / "data" / "manual")
+    (root / "reports").mkdir(exist_ok=True)
+    return get_paths(root)
+
+
 @pytest.fixture
 def tmp_project(tmp_path: Path):
-    """A throwaway project root with a copy of config/ (data/reports empty)."""
-    shutil.copytree(REPO / "config", tmp_path / "config")
-    (tmp_path / "data").mkdir()
-    (tmp_path / "reports").mkdir()
-    return get_paths(tmp_path)
+    """A throwaway project root with a copy of config/ and data/manual/."""
+    return copy_project(tmp_path)

@@ -59,6 +59,42 @@ PARAMS: dict[str, SynthParams] = {
     "sesamum":          SynthParams(10500, 9, 0.08, vol=0.01, spikes_per_year=0.1, base_arrivals_t=8),
     "marigold_loose":   SynthParams(4000, 10, 0.50, vol=0.05, spikes_per_year=1.0, base_arrivals_t=5),
     "jasmine":          SynthParams(30000, 1, 0.70, vol=0.05, spikes_per_year=1.0, base_arrivals_t=2),
+    # --- added with the crop-catalog expansion (all made up, order of magnitude only)
+    "dry_chillies":     SynthParams(14000, 9, 0.15, cycle_years=3.0, cycle_amp=0.15, vol=0.015, base_arrivals_t=10),
+    "bottle_gourd":     SynthParams(1200, 6, 0.25, vol=0.03, base_arrivals_t=8),
+    "ash_gourd":        SynthParams(1300, 8, 0.20, vol=0.03, base_arrivals_t=8),
+    "pumpkin":          SynthParams(1300, 7, 0.25, vol=0.03, base_arrivals_t=10),
+    "cucumber":         SynthParams(1800, 5, 0.30, vol=0.03, base_arrivals_t=8),
+    "musk_melon":       SynthParams(1800, 5, 0.30, vol=0.03, base_arrivals_t=5),
+    "amaranthus":       SynthParams(2000, 6, 0.30, vol=0.04, base_arrivals_t=3),
+    "cowpea_veg":       SynthParams(3000, 6, 0.25, vol=0.03, base_arrivals_t=5),
+    "lablab":           SynthParams(3500, 5, 0.30, vol=0.03, base_arrivals_t=6),
+    "sweet_potato":     SynthParams(1800, 8, 0.20, vol=0.02, base_arrivals_t=5),
+    "tapioca":          SynthParams(1000, 3, 0.15, cycle_years=3.0, cycle_amp=0.25, vol=0.015, base_arrivals_t=40),
+    "drumstick":        SynthParams(4000, 11, 0.60, vol=0.05, spikes_per_year=0.8, base_arrivals_t=10),
+    "turmeric":         SynthParams(8000, 7, 0.08, cycle_years=4.0, cycle_amp=0.30, vol=0.01, spikes_per_year=0.1, base_arrivals_t=20),
+    "jowar":            SynthParams(2800, 9, 0.08, vol=0.01, spikes_per_year=0.1, base_arrivals_t=10),
+    "bajra":            SynthParams(2300, 9, 0.08, vol=0.01, spikes_per_year=0.1, base_arrivals_t=10),
+    "paddy":            SynthParams(2000, 9, 0.05, vol=0.008, spikes_per_year=0.05, base_arrivals_t=50),
+    "red_gram":         SynthParams(7000, 10, 0.08, cycle_years=3.0, cycle_amp=0.12, vol=0.01, spikes_per_year=0.1, base_arrivals_t=8),
+    "horse_gram":       SynthParams(4500, 10, 0.08, vol=0.01, spikes_per_year=0.1, base_arrivals_t=3),
+    "cowpea_grain":     SynthParams(6000, 9, 0.08, vol=0.01, spikes_per_year=0.1, base_arrivals_t=4),
+    "sunflower":        SynthParams(5500, 9, 0.06, vol=0.01, spikes_per_year=0.1, base_arrivals_t=5),
+    "castor_seed":      SynthParams(5800, 9, 0.06, vol=0.01, spikes_per_year=0.1, base_arrivals_t=5),
+    "cotton":           SynthParams(6500, 9, 0.06, cycle_years=3.0, cycle_amp=0.10, vol=0.01, spikes_per_year=0.1, base_arrivals_t=20),
+    "chrysanthemum":    SynthParams(6000, 10, 0.50, vol=0.05, spikes_per_year=1.0, base_arrivals_t=3),
+    "crossandra":       SynthParams(25000, 1, 0.50, vol=0.05, spikes_per_year=1.0, base_arrivals_t=1),
+    "tuberose":         SynthParams(8000, 10, 0.50, vol=0.05, spikes_per_year=1.0, base_arrivals_t=2),
+    "curry_leaf":       SynthParams(3000, 7, 0.30, vol=0.04, base_arrivals_t=3),
+    "mango":            SynthParams(3500, 2, 0.30, vol=0.03, base_arrivals_t=20),
+    "banana":           SynthParams(2000, 10, 0.20, vol=0.02, base_arrivals_t=30),
+    "papaya":           SynthParams(1500, 6, 0.20, vol=0.03, base_arrivals_t=10),
+    "guava":            SynthParams(3000, 6, 0.30, vol=0.03, base_arrivals_t=6),
+    "sapota":           SynthParams(2500, 8, 0.25, vol=0.03, base_arrivals_t=6),
+    "amla":             SynthParams(3000, 9, 0.20, vol=0.02, base_arrivals_t=3),
+    "lime":             SynthParams(5000, 4, 0.60, vol=0.04, spikes_per_year=0.5, base_arrivals_t=5),
+    "pomegranate":      SynthParams(7000, 8, 0.25, vol=0.03, base_arrivals_t=3),
+    "tamarind":         SynthParams(9000, 8, 0.10, cycle_years=3.0, cycle_amp=0.15, vol=0.01, base_arrivals_t=5),
 }
 DEFAULT_PARAMS = SynthParams(2000, 6, 0.25)
 
@@ -114,6 +150,8 @@ def generate(
     variety_for: dict[str, str] = {}
     commodities: list[str] = []
     for c in crops.crops.values():
+        if c.price_source != "agmarknet" or not c.commodity:
+            continue  # manual_annual / scenario crops have no mandi series
         if c.commodity not in commodities:
             commodities.append(c.commodity)
         if c.variety_filter and c.commodity not in variety_for:
@@ -134,7 +172,8 @@ def generate(
         logp, driver = _commodity_series(p, dates, rng)
         local = [m for m in markets if m.role == "local" and (m.commodities is None or ckey in m.commodities)]
         bench = [m for m in markets if m.role == "benchmark" and m.commodities and ckey in m.commodities]
-        k = int(rng.integers(5, min(9, len(local)) + 1)) if local else 0
+        # 3-5 local markets per commodity keeps ~45 commodities x 10 years fast
+        k = int(rng.integers(min(3, len(local)), min(5, len(local)) + 1)) if local else 0
         chosen = list(rng.choice(np.array(local, dtype=object), size=k, replace=False)) if k else []
         frames = []
         for m in chosen + bench:

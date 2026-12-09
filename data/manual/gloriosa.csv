@@ -1,0 +1,17 @@
+# Gloriosa superba (glory lily / kanvali kizhangu / senganthal) DRY SEED price received by growers.
+# Unit: Rs per kg (farm-gate / first buyer). The loader averages several rows for the same year.
+# Seed is sold once a year (harvest ~Feb-Apr) to intermediaries who supply extraction/export firms.
+# Years without a row are simply missing (2012-14, 2016-17, 2023-24): the bootstrap draws only
+# from years we have, plus a log-normal jitter (crops.yaml manual_jitter_sigma).
+year,price_rs_per_kg,source_url,note
+2011,1750,https://www.dtnext.in/news/tamilnadu/tamil-nadu-farmers-celebrate-steep-surge-in-seed-prices-2,"'around 15 years ago' per growers' association (article updated Jun 2026); year approximate"
+2015,650,https://www.dtnext.in/news/tamilnadu/drastic-drop-in-kanvali-kilangu-seed-price-disappoints-farmers-2,"'all-time low' cited in Sep 2022 article"
+2018,4000,https://www.dtnext.in/news/tamilnadu/drastic-drop-in-kanvali-kilangu-seed-price-disappoints-farmers-2,"peak 'up to Rs 4,000' cited in Sep 2022 article"
+2019,3500,https://eparlib.nic.in/bitstream/123456789/1044225/1/3647.pdf,"Lok Sabha (17th LS) speech: 'last year ... Rs 3500/kg'; speech date not printed, YEAR INFERRED (2019)"
+2020,1500,https://eparlib.nic.in/bitstream/123456789/1044225/1/3647.pdf,"same speech: 'this year the price was Rs 1500'; YEAR INFERRED (2020)"
+2021,2000,https://www.dtnext.in/news/tamilnadu/drastic-drop-in-kanvali-kilangu-seed-price-disappoints-farmers-2,"'Rs 2,000 per kg last year' (Sep 2022 article); same figure in agriculturejournal.org cost-return study"
+2022,1175,https://www.dtnext.in/news/tamilnadu/drastic-drop-in-kanvali-kilangu-seed-price-disappoints-farmers-2,"'Rs 1,150 to Rs 1,200 this season' (Sep 2022); agriculturejournal.org study also gives Rs 1,200 for 2022"
+2022,1500,https://www.dtnext.in/news/tamilnadu/tamil-nadu-farmers-celebrate-steep-surge-in-seed-prices-2,"'nearly Rs 1,500' four years ago, recalled in the 2026 article"
+2025,3000,https://www.dtnext.in/news/tamilnadu/tamil-nadu-farmers-celebrate-steep-surge-in-seed-prices-2,"'around Rs 3,000 per kg last year' after growers agreed a floor price"
+2026,5000,https://www.dtnext.in/news/tamilnadu/tamil-nadu-farmers-celebrate-steep-surge-in-seed-prices-2,"price when harvest began in Mar-Apr 2026"
+2026,7000,https://www.dtnext.in/news/tamilnadu/tamil-nadu-farmers-celebrate-steep-surge-in-seed-prices-2,"'Rs 7,000 per kg and above' later in the 2026 season (record; output fell to ~1,200 t from ~2,000 t)"

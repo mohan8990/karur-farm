@@ -1,234 +1,1508 @@
-# Crop agronomy & economics for the simulator.
+# Crop catalog: agronomy & economics for the simulator.
 #
-# !!! EVERY NUMBER BELOW IS A PLACEHOLDER !!!
-# Order-of-magnitude guesses for the TNAU Western Zone (semi-arid,
-# NE-monsoon dominated, red soil). Replace with:
-#   - TNAU Agritech Portal crop production guides & cost-of-cultivation norms
-#     (agritech.tnau.ac.in), and
-#   - your own last-season actuals (seed, labour days x wage, harvest charges).
-# The owner should verify every value before acting on any recommendation.
+# Farm: 10.6467N 77.8287E, Aravakurichi taluk (Karur) on the Vedasandur (Dindigul) /
+# Dharapuram (Tiruppur) border. TNAU Western Zone, semi-arid, ~650 mm rain (mostly NE
+# monsoon), red sandy loam + some clay plots, assured well water, ~30 plots x 0.3 acre.
 #
-# Fields
-#   commodity        key into config/agmarknet_ids.yaml (which mandi series to price against)
-#   variety_filter   optional list of Agmarknet variety labels to keep (case-insensitive
-#                    substring match); empty = all varieties. UNVERIFIED labels.
-#   duration_days    planting -> end of last harvest
-#   harvest_span_days  length of the picking period that ENDS at duration_days
-#                    (0 = single harvest). Harvest price window =
-#                    [plant + duration - span - pad, plant + duration + pad]
-#   planting_months  allowed planting months (1-12)
-#   yield_t_per_acre marketable yield, tonnes/acre, by irrigation method
-#   cost_per_acre    Rs/acre, cash costs by bucket (own land, no rent)
-#   farmgate_discount fraction of mandi modal price realised at farm gate
-#                    (commission, transport, grading losses). Defaults below.
-#   soil_ok          soils the crop tolerates on this farm: red, clay
-#   enabled          include in the optimiser
-#   perennial        multi-year crop; excluded from the sub-annual optimiser
+# !!! NUMBERS ARE PLACEHOLDERS UNLESS A `sources:` ENTRY NAMES A URL FOR THAT FIELD !!!
+# Rules used in this file:
+#   * A field is PLACEHOLDER (an order-of-magnitude guess) unless the crop's `sources:`
+#     mapping has a key for it (duration_days, planting_months, yield, cost, prices,
+#     crop_life_years, ...). `farm crops --sources` lists what is sourced.
+#   * TNAU yields are recommended-practice / research-station potentials converted
+#     from per-hectare (/2.471). Farm yields are usually lower: treat them as an upper bound.
+#   * TNAU "cost of cultivation" figures (CCPC/DES 2020-21) are STATE AVERAGES of
+#     operational cost (cash + imputed family labour, excluding land rent and interest on
+#     fixed capital), Rs/ha / 2.471. They are put in a single `operational` bucket.
+#   * Every Agmarknet/CEDA price is Rs/quintal; manual CSVs are Rs/kg (converted x100).
+#
+# Fields (validated by farm.config.load_crops; see tests/test_crops_catalog.py)
+#   display_name / tamil_name
+#   category        vegetable | field | pulse | oilseed | flower | fruit | plantation |
+#                   spice | medicinal | fodder | commercial
+#   tier            A = regional specialty with a proven local market channel
+#                   B = well-suited agronomically, ordinary market
+#                   C = marginal; `tier_reason` (one line) is required
+#   tier_reason     one line (all tiers; required for C)
+#   commodity       key into agmarknet_ids.yaml / ceda_ids.yaml (required for price_source agmarknet)
+#   variety_filter  optional Agmarknet variety substrings; rows with an EMPTY variety
+#                   (CEDA aggregates) always pass - see README "onion variety caveat"
+#   price_source    agmarknet     = daily mandi series (CEDA mirror / Agmarknet CSV), empirical bootstrap
+#                   manual_annual = data/manual/<crop>.csv (year, price_rs_per_kg, source_url, note),
+#                                   bootstrap over years + log-normal jitter (manual_jitter_sigma);
+#                                   optional manual_recent_years: N keeps only the latest N years
+#                   scenario      = `scenarios:` list of {name, probability, price, yield_multiplier};
+#                                   price in `scenario_price_unit` (kg | quintal | nos)
+#   duration_days   sub-annual: planting -> end of last harvest.
+#                   multi-year: planting -> first harvest (informational)
+#   harvest_span_days  picking period that ENDS at duration_days (0 = single harvest);
+#                   multi-year: length of each year's harvest season
+#   planting_months allowed planting months for this zone (1-12)
+#   multi_year      true for crops that hold the plot > 1 season. Then also:
+#                   years_to_first_harvest, crop_life_years, optional yield_ramp (multiplier per
+#                   harvest year, last value repeats), optional harvest_months (months whose mandi
+#                   prices form that year's price; empty = all months).
+#                   Multi-year crops are EXCLUDED from the optimiser unless
+#                   `farm simulate --include-multi-year`; then capped at
+#                   defaults.max_multi_year_share of acreage.
+#   yield_t_per_acre | yield_kg_per_acre | yield_nos_per_acre   {flood, drip}; per harvest year
+#                   for multi-year crops. Count units (nos) need price_source scenario.
+#   cost_per_acre   sub-annual: {bucket: Rs} per planting.
+#                   multi-year: {establishment: {...}, recurring: {...}} - recurring is per year
+#                   of life (year 0 included; the last partial year pro-rated)
+#   farmgate_discount  fraction of the quoted price realised at the farm gate
+#   water_need, labour_intensity   low | med | high ; labour_note for picking/pollination crops
+#   soil_ok         subset of [red, clay]
+#   market_channel  list of apmc_mandi | uzhavar_sandhai | trader_contract | exporter | dairy_coop | local
+#   notes           regulatory / toxicity / export dependence / who to talk to
+#   sources         {field: url} - fields NOT listed here are PLACEHOLDER
+#   enabled         include in the optimiser (default true)
+
+_refs:   # YAML anchors for the source URLs used below (ignored by the loader)
+  cpg_h: &CPG_H https://agritech.tnau.ac.in/pdf/HORTICULTURE.pdf
+  wz: &WZ https://agritech.tnau.ac.in/agriculture/agri_agrometeorology_croppingpattern_westernzone.html
+  moringa: &MORINGA https://agritech.tnau.ac.in/horticulture/horti_vegetables_annualmoringa.html
+  coc_maize: &COC_MAIZE https://agritech.tnau.ac.in/agriculture/agri_costofcultivation_maize2012.html
+  coc_sorghum: &COC_SORGHUM https://agritech.tnau.ac.in/agriculture/agri_costofcultivation_cholam2012.html
+  coc_bg: &COC_BG https://agritech.tnau.ac.in/agriculture/agri_costofcultivation_blackgram2012.html
+  coc_gg: &COC_GG https://agritech.tnau.ac.in/agriculture/agri_costofcultivation_greengram2012.html
+  coc_rg: &COC_RG https://agritech.tnau.ac.in/agriculture/agri_costofcultivation_redgram2012.html
+  coc_gn: &COC_GN https://agritech.tnau.ac.in/agriculture/agri_costofcultivation_groundnut2012.html
+  coc_sesame: &COC_SESAME https://agritech.tnau.ac.in/agriculture/agri_costofcultivation_gingelly2012.html
+  coc_cotton: &COC_COTTON https://agritech.tnau.ac.in/agriculture/agri_costofcultivation_cotton12.html
+  coc_cane: &COC_CANE https://agritech.tnau.ac.in/agriculture/agri_costofcultivation_sugarcane12.html
+  coc_rice: &COC_RICE https://agritech.tnau.ac.in/agriculture/agri_costofcultivation_rice.html
+  sv_sorghum: &SV_SORGHUM https://agritech.tnau.ac.in/agriculture/agri_seasonandvarieties_sorghum.html
+  sv_cumbu: &SV_CUMBU https://agritech.tnau.ac.in/agriculture/agri_seasonandvarieties_cumbu.html
+  sv_rg: &SV_RG https://agritech.tnau.ac.in/agriculture/agri_seasonandvarieties_redgram.html
+  sv_hg: &SV_HG https://agritech.tnau.ac.in/agriculture/agri_seasonandvarieties_horsegram.html
+  sv_cowpea: &SV_COWPEA https://agritech.tnau.ac.in/agriculture/agri_seasonandvarieties_cowpea.html
+  sv_sesame: &SV_SESAME https://agritech.tnau.ac.in/agriculture/agri_seasonandvarieties_gingelly.html
+  sv_sunflower: &SV_SUNFLOWER https://agritech.tnau.ac.in/agriculture/agri_seasonandvarieties_sunflower.html
+  sv_castor: &SV_CASTOR https://agritech.tnau.ac.in/agriculture/agri_seasonandvarieties_castor.html
+  sv_cotton: &SV_COTTON https://agritech.tnau.ac.in/agriculture/agri_seasonandvarieties_cotton.html
+  sv_cane: &SV_CANE https://agritech.tnau.ac.in/agriculture/agri_seasonandvarieties_sugarcane.html
+  sv_napier: &SV_NAPIER https://agritech.tnau.ac.in/agriculture/agri_seasonandvarieties_cumbunapierhybrids.html
+  gg_seasons: &GG_SEASONS https://agritech.tnau.ac.in/agriculture/CropProduction/Pulses/Crop-improvement%20green%20gram%20-1%20index%20page.html
+  bg_seasons: &BG_SEASONS https://agritech.tnau.ac.in/agriculture/pulses_blackgram.html
+  glory_tnau: &GLORY_TNAU https://agritech.tnau.ac.in/horticulture/horti_medicinal%20crops_gloriosa.html
+  glory_study: &GLORY_STUDY https://www.agriculturejournal.org/volume13number2/economic-viability-of-glory-lily-cultivation-in-western-tamil-nadu-a-comprehensive-cost-return-analysis/
+  glory_2026: &GLORY_2026 https://www.dtnext.in/news/tamilnadu/tamil-nadu-farmers-celebrate-steep-surge-in-seed-prices-2
+  betel_tnau: &BETEL_TNAU https://agritech.tnau.ac.in/horticulture/horti_TNAU_varieties_plantationcrops.html
+  betel_econ: &BETEL_ECON https://ideas.repec.org/a/ags/ajaees/367169.html
+  ctri_date: &CTRI_DATE https://krishi.icar.gov.in/jspui/bitstream/123456789/42836/1/TR%2045%281%29%2048-55.pdf
+  frp: &FRP https://website.rbi.org.in/documents/d/rbi/25t_hbs-2024-25_29082025
 
 defaults:
-  farmgate_discount: 0.85      # PLACEHOLDER
+  farmgate_discount: 0.85      # PLACEHOLDER: commission + transport + grading losses
   irrigation: flood            # flood | drip   (drip planned later)
   turnaround_days: 15          # land prep between crops on the same plot  PLACEHOLDER
   harvest_window_pad_days: 10  # +/- days around the harvest window
+  manual_price_jitter_sigma: 0.25   # log-normal sigma added to manual_annual draws (sparse years)
+  max_multi_year_share: 0.20   # max share of acreage in multi-year crops when included
 
 crops:
+  # ======================================================================
+  # VEGETABLES
+  # ======================================================================
   small_onion:
     display_name: "Small onion (aggregatum)"
+    tamil_name: "சின்ன வெங்காயம்"
+    category: vegetable
+    tier: A
+    tier_reason: "Oddanchatram/Dindigul shallot belt; deep mandi market (but cobweb price cycle)"
     commodity: onion
-    variety_filter: ["small", "sambar"]       # UNVERIFIED Agmarknet variety labels for small onion
-    duration_days: 70
+    variety_filter: ["small", "sambar"]       # UNVERIFIED Agmarknet labels; CEDA has no variety split
+    price_source: agmarknet
+    duration_days: 80                          # TNAU 70-90 d
     harvest_span_days: 0
-    planting_months: [1, 2, 4, 5, 9, 10, 11]
-    yield_t_per_acre: {flood: 8.0, drip: 10.0}
+    planting_months: [1, 2, 4, 5, 9, 10, 11]   # TNAU: Apr-May & Oct-Nov; Jan-Feb/Sep are local practice
+    yield_t_per_acre: {flood: 5.5, drip: 7.3}  # TNAU 12-16 t/ha; CO(On)5 18 t/ha in 90 d
     cost_per_acre: {seed: 35000, fertiliser: 12000, labour: 20000, irrigation: 5000, harvest: 10000}
+    water_need: med
+    labour_intensity: high
+    labour_note: "bulb planting and harvest/curing are hand work"
     soil_ok: [red]
-    enabled: true
+    market_channel: [apmc_mandi, trader_contract]
+    notes: "Store-and-sell is possible (ventilated storage) - not modelled. Seed bulbs ~1 t/ha."
+    sources: {duration_days: *CPG_H, planting_months: *CPG_H, yield: *CPG_H}
 
   tomato:
     display_name: "Tomato"
+    tamil_name: "தக்காளி"
+    category: vegetable
+    tier: A
+    tier_reason: "Oddanchatram is one of TN's largest tomato markets; extremely volatile prices"
     commodity: tomato
-    duration_days: 110
-    harvest_span_days: 50
-    planting_months: [6, 7, 8, 11, 12, 1]
-    yield_t_per_acre: {flood: 12.0, drip: 18.0}
+    price_source: agmarknet
+    duration_days: 115                         # TNAU 110-115 d from transplanting
+    harvest_span_days: 55
+    planting_months: [6, 7, 8, 11, 12, 1]      # TNAU sowing May-Jun & Nov-Dec -> transplant a month later
+    yield_t_per_acre: {flood: 14.0, drip: 32.0}  # TNAU varieties 30-40 t/ha; hybrids 80-95 t/ha
     cost_per_acre: {seed: 12000, fertiliser: 15000, labour: 20000, irrigation: 6000, harvest: 15000}
+    water_need: med
+    labour_intensity: high
+    labour_note: "staking and 10-15 pickings"
     soil_ok: [red]
-    enabled: true
-
-  green_chilli:
-    display_name: "Green chilli"
-    commodity: green_chilli
-    duration_days: 150
-    harvest_span_days: 90
-    planting_months: [6, 7, 9, 10, 1, 2]
-    yield_t_per_acre: {flood: 6.0, drip: 8.0}
-    cost_per_acre: {seed: 10000, fertiliser: 14000, labour: 20000, irrigation: 7000, harvest: 18000}
-    soil_ok: [red]
-    enabled: true
+    market_channel: [apmc_mandi, uzhavar_sandhai]
+    sources: {duration_days: *CPG_H, planting_months: *CPG_H, yield: *CPG_H}
 
   brinjal:
     display_name: "Brinjal"
+    tamil_name: "கத்தரி"
+    category: vegetable
+    tier: A
+    tier_reason: "Staple of Oddanchatram/Dindigul markets; steady demand"
     commodity: brinjal
+    price_source: agmarknet
     duration_days: 150
     harvest_span_days: 100
-    planting_months: [6, 7, 8, 11, 12, 1, 2]
-    yield_t_per_acre: {flood: 10.0, drip: 14.0}
+    planting_months: [6, 7, 8, 11, 12, 1, 2]   # TNAU Dec-Jan & May-Jun (+ local)
+    yield_t_per_acre: {flood: 11.0, drip: 24.0}  # TNAU varieties 25-30 t/ha; hybrids 60 t/ha
     cost_per_acre: {seed: 6000, fertiliser: 14000, labour: 18000, irrigation: 7000, harvest: 16000}
+    water_need: med
+    labour_intensity: high
+    labour_note: "picking every 3-4 days for ~100 days; shoot & fruit borer sprays"
     soil_ok: [red, clay]
-    enabled: true
+    market_channel: [apmc_mandi, uzhavar_sandhai]
+    notes: "Grafted brinjal (COBH 2 on S. torvum) allows 2 ratoons - not modelled."
+    sources: {planting_months: *CPG_H, yield: *CPG_H}
 
   bhindi:
     display_name: "Bhindi (okra)"
+    tamil_name: "வெண்டை"
+    category: vegetable
+    tier: B
+    tier_reason: "Easy, short, sells everywhere"
     commodity: bhindi
-    duration_days: 90
-    harvest_span_days: 45
-    planting_months: [1, 2, 3, 6, 7, 8, 9]
-    yield_t_per_acre: {flood: 4.0, drip: 5.5}
+    price_source: agmarknet
+    duration_days: 100                         # Bhendi CO 4 ~110 d
+    harvest_span_days: 50
+    planting_months: [1, 2, 3, 6, 7, 8, 9]     # TNAU Jun-Aug & Feb (+ local)
+    yield_t_per_acre: {flood: 5.5, drip: 7.0}  # TNAU 12-15 t/ha
     cost_per_acre: {seed: 6000, fertiliser: 10000, labour: 14000, irrigation: 5000, harvest: 14000}
+    water_need: med
+    labour_intensity: high
+    labour_note: "alternate-day picking"
     soil_ok: [red]
-    enabled: true
+    market_channel: [apmc_mandi, uzhavar_sandhai]
+    sources: {planting_months: *CPG_H, yield: *CPG_H}
+
+  green_chilli:
+    display_name: "Green chilli"
+    tamil_name: "பச்சை மிளகாய்"
+    category: vegetable
+    tier: B
+    tier_reason: "Well suited to red soil with irrigation; ordinary mandi market"
+    commodity: green_chilli
+    price_source: agmarknet
+    duration_days: 165                         # CO 3: 165 d
+    harvest_span_days: 100
+    planting_months: [1, 2, 6, 7, 9, 10]       # TNAU Jan-Feb, Jun-Jul, Sep-Oct
+    yield_t_per_acre: {flood: 5.0, drip: 10.0} # TNAU green 10-15 t/ha (var), 25 t/ha (hybrid)
+    cost_per_acre: {seed: 10000, fertiliser: 14000, labour: 20000, irrigation: 7000, harvest: 18000}
+    water_need: med
+    labour_intensity: high
+    labour_note: "many pickings"
+    soil_ok: [red]
+    market_channel: [apmc_mandi]
+    sources: {duration_days: *CPG_H, planting_months: *CPG_H, yield: *CPG_H}
+
+  dry_chilli:
+    display_name: "Chilli (dry)"
+    tamil_name: "மிளகாய் வற்றல்"
+    category: spice
+    tier: B
+    tier_reason: "Storable; sells to Virudhunagar/Paramakudi-type traders"
+    commodity: dry_chillies
+    price_source: agmarknet
+    duration_days: 180
+    harvest_span_days: 90
+    planting_months: [1, 2, 6, 7, 9, 10]
+    yield_t_per_acre: {flood: 1.0, drip: 1.4}  # TNAU 2-3 t/ha dry
+    cost_per_acre: {seed: 10000, fertiliser: 14000, labour: 20000, irrigation: 7000, harvest: 15000}
+    water_need: med
+    labour_intensity: high
+    labour_note: "red-ripe picking + sun drying"
+    soil_ok: [red]
+    market_channel: [apmc_mandi, trader_contract]
+    sources: {planting_months: *CPG_H, yield: *CPG_H}
 
   cluster_beans:
     display_name: "Cluster beans"
+    tamil_name: "கொத்தவரை"
+    category: vegetable
+    tier: B
+    tier_reason: "Hardy, low input; TNAU lists it for Karur after maize"
     commodity: cluster_beans
-    duration_days: 90
+    price_source: agmarknet
+    duration_days: 90                          # TNAU crop 90 d
     harvest_span_days: 40
-    planting_months: [1, 2, 6, 7, 8]
-    yield_t_per_acre: {flood: 3.0, drip: 4.0}
+    planting_months: [1, 2, 6, 7, 10, 11]      # TNAU Jun-Jul & Oct-Nov; WZ pattern Jan-Apr
+    yield_t_per_acre: {flood: 2.4, drip: 3.2}  # TNAU 5-7 t/ha
     cost_per_acre: {seed: 3000, fertiliser: 7000, labour: 10000, irrigation: 4000, harvest: 10000}
+    water_need: low
+    labour_intensity: med
     soil_ok: [red, clay]
-    enabled: true
+    market_channel: [apmc_mandi, uzhavar_sandhai]
+    sources: {duration_days: *CPG_H, planting_months: *CPG_H, yield: *CPG_H}
 
   coriander:
     display_name: "Coriander (leaves)"
+    tamil_name: "கொத்தமல்லி"
+    category: vegetable
+    tier: B
+    tier_reason: "40-45 day cash crop; price spikes in monsoon"
     commodity: coriander_leaves
-    duration_days: 40
+    price_source: agmarknet
+    duration_days: 45                          # TNAU leaf harvest at 45 d
     harvest_span_days: 0
     planting_months: [1, 2, 3, 6, 7, 8, 9, 10, 11, 12]
-    yield_t_per_acre: {flood: 2.5, drip: 3.0}
+    yield_t_per_acre: {flood: 2.6, drip: 3.0}  # TNAU leaf 6-7 t/ha
     cost_per_acre: {seed: 6000, fertiliser: 5000, labour: 8000, irrigation: 3000, harvest: 6000}
+    water_need: med
+    labour_intensity: med
     soil_ok: [red]
-    enabled: true
+    market_channel: [apmc_mandi, uzhavar_sandhai]
+    sources: {duration_days: *CPG_H, yield: *CPG_H}
 
   bitter_gourd:
     display_name: "Bitter gourd"
+    tamil_name: "பாகற்காய்"
+    category: vegetable
+    tier: B
+    tier_reason: "Good Dindigul/Tiruppur market; pandal cost"
     commodity: bitter_gourd
-    duration_days: 100
-    harvest_span_days: 50
-    planting_months: [1, 2, 6, 7, 9]
-    yield_t_per_acre: {flood: 5.0, drip: 7.0}
+    price_source: agmarknet
+    duration_days: 140                         # TNAU varieties 140-150 d
+    harvest_span_days: 70
+    planting_months: [1, 2, 6, 7]              # TNAU July & January
+    yield_t_per_acre: {flood: 5.7, drip: 16.0} # TNAU varieties 14 t/ha; hybrid 40 t/ha
     # labour includes pandal (trellis) erection, amortised
     cost_per_acre: {seed: 5000, fertiliser: 12000, labour: 28000, irrigation: 5000, harvest: 12000}
+    water_need: med
+    labour_intensity: high
+    labour_note: "pandal, frequent picking"
     soil_ok: [red]
-    enabled: true
+    market_channel: [apmc_mandi]
+    sources: {duration_days: *CPG_H, planting_months: *CPG_H, yield: *CPG_H}
 
   ridge_gourd:
     display_name: "Ridge gourd"
+    tamil_name: "பீர்க்கங்காய்"
+    category: vegetable
+    tier: B
+    tier_reason: "Standard cucurbit; Tiruppur market listed by TNAU"
     commodity: ridge_gourd
-    duration_days: 90
-    harvest_span_days: 40
-    planting_months: [1, 2, 6, 7, 9]
-    yield_t_per_acre: {flood: 5.0, drip: 7.0}
+    price_source: agmarknet
+    duration_days: 125                         # TNAU varieties 125 d
+    harvest_span_days: 60
+    planting_months: [1, 2, 6, 7]
+    yield_t_per_acre: {flood: 6.0, drip: 15.0} # TNAU 14-15 t/ha; hybrid 35-40 t/ha
     cost_per_acre: {seed: 4000, fertiliser: 10000, labour: 22000, irrigation: 5000, harvest: 10000}
+    water_need: med
+    labour_intensity: high
     soil_ok: [red]
-    enabled: true
+    market_channel: [apmc_mandi]
+    sources: {duration_days: *CPG_H, planting_months: *CPG_H, yield: *CPG_H}
 
   snake_gourd:
     display_name: "Snake gourd"
+    tamil_name: "புடலங்காய்"
+    category: vegetable
+    tier: B
+    tier_reason: "Standard cucurbit; Dindigul market"
     commodity: snake_gourd
-    duration_days: 90
-    harvest_span_days: 40
-    planting_months: [1, 2, 6, 7, 9]
-    yield_t_per_acre: {flood: 6.0, drip: 8.0}
+    price_source: agmarknet
+    duration_days: 140                         # TNAU varieties 135-145 d
+    harvest_span_days: 70
+    planting_months: [1, 2, 6, 7]
+    yield_t_per_acre: {flood: 7.3, drip: 20.0} # TNAU 18 t/ha; hybrids 65-70 t/ha
     cost_per_acre: {seed: 4000, fertiliser: 10000, labour: 22000, irrigation: 5000, harvest: 10000}
+    water_need: med
+    labour_intensity: high
     soil_ok: [red]
-    enabled: true
+    market_channel: [apmc_mandi]
+    sources: {duration_days: *CPG_H, planting_months: *CPG_H, yield: *CPG_H}
+
+  bottle_gourd:
+    display_name: "Bottle gourd"
+    tamil_name: "சுரைக்காய்"
+    category: vegetable
+    tier: B
+    tier_reason: "Standard cucurbit, low price per kg but heavy yield"
+    commodity: bottle_gourd
+    price_source: agmarknet
+    duration_days: 135
+    harvest_span_days: 65
+    planting_months: [1, 2, 6, 7]
+    yield_t_per_acre: {flood: 7.0, drip: 20.0} # TNAU 15-20 t/ha; hybrid 75-80 t/ha
+    cost_per_acre: {seed: 4000, fertiliser: 10000, labour: 20000, irrigation: 5000, harvest: 10000}
+    water_need: med
+    labour_intensity: med
+    soil_ok: [red]
+    market_channel: [apmc_mandi]
+    sources: {duration_days: *CPG_H, planting_months: *CPG_H, yield: *CPG_H}
+
+  ash_gourd:
+    display_name: "Ash gourd"
+    tamil_name: "வெண்பூசணி"
+    category: vegetable
+    tier: B
+    tier_reason: "Stores well; festival/temple demand"
+    commodity: ash_gourd
+    price_source: agmarknet
+    duration_days: 135                         # TNAU hybrid CO 1: 130-135 d
+    harvest_span_days: 30
+    planting_months: [1, 2, 6, 7]
+    yield_t_per_acre: {flood: 13.0, drip: 20.0} # TNAU varieties 30-35 t/ha
+    cost_per_acre: {seed: 4000, fertiliser: 10000, labour: 12000, irrigation: 5000, harvest: 8000}
+    water_need: med
+    labour_intensity: low
+    soil_ok: [red]
+    market_channel: [apmc_mandi, trader_contract]
+    sources: {duration_days: *CPG_H, yield: *CPG_H}
+
+  pumpkin:
+    display_name: "Pumpkin (red/parangi)"
+    tamil_name: "பரங்கிக்காய்"
+    category: vegetable
+    tier: B
+    tier_reason: "Low labour, stores; Dindigul/Tiruppur markets"
+    commodity: pumpkin
+    price_source: agmarknet
+    duration_days: 140                         # TNAU varieties 140 d
+    harvest_span_days: 30
+    planting_months: [6, 7, 12, 1]             # TNAU Jun-Jul & Dec-Jan
+    yield_t_per_acre: {flood: 7.7, drip: 14.0} # TNAU 18-20 t/ha; hybrids 30-40
+    cost_per_acre: {seed: 4000, fertiliser: 9000, labour: 10000, irrigation: 5000, harvest: 7000}
+    water_need: med
+    labour_intensity: low
+    soil_ok: [red]
+    market_channel: [apmc_mandi]
+    sources: {duration_days: *CPG_H, planting_months: *CPG_H, yield: *CPG_H}
+
+  cucumber:
+    display_name: "Cucumber"
+    tamil_name: "வெள்ளரி"
+    category: vegetable
+    tier: B
+    tier_reason: "Short summer crop for local markets"
+    commodity: cucumber
+    price_source: agmarknet
+    duration_days: 85                          # TNAU 80-90 d
+    harvest_span_days: 35
+    planting_months: [1, 2, 3, 4, 6]           # TNAU June or Jan-Apr
+    yield_t_per_acre: {flood: 3.6, drip: 5.0}  # TNAU 8-10 t/ha
+    cost_per_acre: {seed: 5000, fertiliser: 8000, labour: 12000, irrigation: 4000, harvest: 8000}
+    water_need: med
+    labour_intensity: med
+    soil_ok: [red]
+    market_channel: [apmc_mandi, uzhavar_sandhai]
+    sources: {duration_days: *CPG_H, planting_months: *CPG_H, yield: *CPG_H}
 
   watermelon:
     display_name: "Watermelon"
+    tamil_name: "தர்பூசணி"
+    category: vegetable
+    tier: B
+    tier_reason: "Summer demand; sells to roadside/traders by the load"
     commodity: water_melon
-    duration_days: 80
+    price_source: agmarknet
+    duration_days: 100                         # TNAU varieties 120 d; common hybrids ~80-90 d (PLACEHOLDER)
     harvest_span_days: 0
-    planting_months: [1, 2, 3]
-    yield_t_per_acre: {flood: 10.0, drip: 14.0}
+    planting_months: [11, 12, 1, 2]            # TNAU sow Nov-Dec
+    yield_t_per_acre: {flood: 11.0, drip: 16.0} # TNAU varieties 25-30 t/ha
     cost_per_acre: {seed: 10000, fertiliser: 12000, labour: 12000, irrigation: 6000, harvest: 8000}
+    water_need: med
+    labour_intensity: low
     soil_ok: [red]
-    enabled: true
+    market_channel: [trader_contract, apmc_mandi]
+    sources: {planting_months: *CPG_H, yield: *CPG_H}
 
+  muskmelon:
+    display_name: "Muskmelon"
+    tamil_name: "முலாம்பழம்"
+    category: vegetable
+    tier: B
+    tier_reason: "Summer fruit; thinner market than watermelon"
+    commodity: musk_melon
+    price_source: agmarknet
+    duration_days: 120                         # TNAU 120 d
+    harvest_span_days: 20
+    planting_months: [11, 12, 1, 2]            # TNAU Nov-Feb
+    yield_t_per_acre: {flood: 8.0, drip: 11.0} # TNAU 20 t/ha
+    cost_per_acre: {seed: 10000, fertiliser: 12000, labour: 12000, irrigation: 6000, harvest: 8000}
+    water_need: med
+    labour_intensity: low
+    soil_ok: [red]
+    market_channel: [trader_contract, apmc_mandi]
+    sources: {duration_days: *CPG_H, planting_months: *CPG_H, yield: *CPG_H}
+
+  amaranthus:
+    display_name: "Greens (amaranthus / keerai)"
+    tamil_name: "கீரை (முளைக்கீரை)"
+    category: vegetable
+    tier: B
+    tier_reason: "25-40 day crop; best sold direct at Uzhavar Sandhai"
+    commodity: amaranthus
+    price_source: agmarknet
+    duration_days: 30                          # TNAU mulaikeerai 25 d, thandukeerai 40 d
+    harvest_span_days: 0
+    planting_months: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+    yield_t_per_acre: {flood: 4.0, drip: 5.0}  # TNAU 10 t/ha (mulai) - 16 t/ha (thandu)
+    cost_per_acre: {seed: 2000, fertiliser: 4000, labour: 8000, irrigation: 2000, harvest: 6000}
+    water_need: med
+    labour_intensity: med
+    labour_note: "daily bunching for market"
+    soil_ok: [red, clay]
+    market_channel: [uzhavar_sandhai, local]
+    sources: {duration_days: *CPG_H, planting_months: *CPG_H, yield: *CPG_H}
+
+  cowpea_veg:
+    display_name: "Cowpea (vegetable pods)"
+    tamil_name: "காராமணி"
+    category: vegetable
+    tier: B
+    tier_reason: "Short legume; fixes N between heavy feeders"
+    commodity: cowpea_veg
+    price_source: agmarknet
+    duration_days: 85                          # TNAU 75-90 d, pods from 40-50 d
+    harvest_span_days: 40
+    planting_months: [2, 3, 6, 7]              # TNAU Jun-Jul (rainfed), Feb-Mar (irrigated)
+    yield_t_per_acre: {flood: 2.0, drip: 2.6}  # TNAU 5 t/ha irrigated
+    cost_per_acre: {seed: 3000, fertiliser: 6000, labour: 10000, irrigation: 3000, harvest: 8000}
+    water_need: low
+    labour_intensity: med
+    soil_ok: [red, clay]
+    market_channel: [apmc_mandi, uzhavar_sandhai]
+    sources: {duration_days: *CPG_H, planting_months: *CPG_H, yield: *CPG_H}
+
+  lablab:
+    display_name: "Lablab / field bean (avarai, bush type)"
+    tamil_name: "அவரை"
+    category: vegetable
+    tier: B
+    tier_reason: "TNAU lists it for Karur/Dindigul garden land after maize/cotton"
+    commodity: lablab
+    price_source: agmarknet
+    duration_days: 90                          # TNAU bush ~2 months to harvest; pandal 3 months
+    harvest_span_days: 40
+    planting_months: [1, 2, 3, 6, 7, 8, 9, 10, 11, 12]   # TNAU bush: year-round
+    yield_t_per_acre: {flood: 3.6, drip: 4.5}  # TNAU bush 8-10 t/ha
+    cost_per_acre: {seed: 3000, fertiliser: 7000, labour: 12000, irrigation: 4000, harvest: 9000}
+    water_need: low
+    labour_intensity: med
+    soil_ok: [red, clay]
+    market_channel: [apmc_mandi, uzhavar_sandhai]
+    notes: "Agmarknet commodity for avarai is UNVERIFIED (mapped to 'Beans')."
+    sources: {planting_months: *CPG_H, yield: *CPG_H}
+
+  sweet_potato:
+    display_name: "Sweet potato"
+    tamil_name: "சர்க்கரைவள்ளிக் கிழங்கு"
+    category: vegetable
+    tier: C
+    tier_reason: "Agronomically fine, but thin and low-priced local market"
+    commodity: sweet_potato
+    price_source: agmarknet
+    duration_days: 115                         # TNAU 110-120 d
+    harvest_span_days: 0
+    planting_months: [6, 7, 9]                 # TNAU Jun-Jul & Sep
+    yield_t_per_acre: {flood: 9.0, drip: 11.0} # TNAU 20-25 t/ha
+    cost_per_acre: {seed: 6000, fertiliser: 8000, labour: 10000, irrigation: 4000, harvest: 8000}
+    water_need: med
+    labour_intensity: low
+    soil_ok: [red]
+    market_channel: [apmc_mandi]
+    sources: {duration_days: *CPG_H, planting_months: *CPG_H, yield: *CPG_H}
+
+  tapioca:
+    display_name: "Tapioca (cassava)"
+    tamil_name: "மரவள்ளிக் கிழங்கு"
+    category: vegetable
+    tier: B
+    tier_reason: "Hardy; sold to sago/starch units (Namakkal/Salem) by the load"
+    commodity: tapioca
+    price_source: agmarknet
+    duration_days: 300                         # TNAU 9-11 months
+    harvest_span_days: 0
+    planting_months: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]  # TNAU irrigated: year-round
+    yield_t_per_acre: {flood: 18.0, drip: 22.0} # TNAU irrigated 40-50 t/ha
+    cost_per_acre: {seed: 5000, fertiliser: 12000, labour: 15000, irrigation: 8000, harvest: 12000}
+    water_need: med
+    labour_intensity: low
+    soil_ok: [red]
+    market_channel: [trader_contract]
+    notes: "Price set by sago-factory buyers (starch %); mandi series is a weak proxy."
+    sources: {duration_days: *CPG_H, planting_months: *CPG_H, yield: *CPG_H}
+
+  moringa_annual:
+    display_name: "Moringa / drumstick (annual PKM-1, one season)"
+    tamil_name: "முருங்கை (செடி முருங்கை)"
+    category: vegetable
+    tier: A
+    tier_reason: "Aravakurichi/Oddanchatram are India's main drumstick markets; TNAU pattern for Karur"
+    commodity: drumstick
+    price_source: agmarknet
+    duration_days: 270                         # TNAU: harvest from 4th month after transplanting
+    harvest_span_days: 150
+    planting_months: [6, 7, 8, 9, 10]          # TNAU Jul-Oct; WZ pattern sows in June
+    yield_t_per_acre: {flood: 20.0, drip: 22.0} # TNAU 50-55 t/ha (220 pods/tree) - optimistic
+    cost_per_acre: {seed: 6000, fertiliser: 15000, labour: 20000, irrigation: 6000, harvest: 18000}
+    water_need: low
+    labour_intensity: med
+    labour_note: "pod picking 2x/week in season"
+    soil_ok: [red]
+    market_channel: [apmc_mandi, trader_contract, exporter]
+    notes: >-
+      One-season view. Local practice is annual sowing then ratoons for 2 more years
+      (see moringa_ratoon). Leaf-powder contract buyers exist - talk to them first.
+    sources: {duration_days: *MORINGA, planting_months: *MORINGA, yield: *MORINGA}
+
+  # ======================================================================
+  # SPICES
+  # ======================================================================
+  turmeric:
+    display_name: "Turmeric (cured)"
+    tamil_name: "மஞ்சள்"
+    category: spice
+    tier: A
+    tier_reason: "Karur is a TNAU-listed turmeric district; Erode is India's biggest turmeric market"
+    commodity: turmeric
+    price_source: agmarknet
+    duration_days: 260                         # TNAU CO-2 250-260 d
+    harvest_span_days: 0
+    planting_months: [5, 6]                    # TNAU May-Jun
+    yield_t_per_acre: {flood: 2.2, drip: 2.8}  # TNAU cured 5-6 t/ha (fresh 25-30 t/ha)
+    cost_per_acre: {seed: 40000, fertiliser: 18000, labour: 25000, irrigation: 8000, harvest_curing: 20000}
+    water_need: high
+    labour_intensity: med
+    labour_note: "boiling/curing after harvest"
+    soil_ok: [red]
+    market_channel: [apmc_mandi, trader_contract]
+    notes: "Erode regulated market auctions cured fingers/bulbs; storage possible."
+    sources: {duration_days: *CPG_H, planting_months: *CPG_H, yield: *CPG_H}
+
+  # ======================================================================
+  # FIELD CROPS / MILLETS
+  # ======================================================================
   maize:
     display_name: "Maize (grain)"
+    tamil_name: "மக்காச்சோளம்"
+    category: field
+    tier: B
+    tier_reason: "Poultry-feed demand (Namakkal) keeps a floor under prices"
     commodity: maize
+    price_source: agmarknet
     duration_days: 110
     harvest_span_days: 0
-    planting_months: [6, 7, 9, 10]
-    yield_t_per_acre: {flood: 2.8, drip: 3.5}
-    cost_per_acre: {seed: 5000, fertiliser: 9000, labour: 8000, irrigation: 4000, harvest: 5000}
+    planting_months: [1, 2, 6, 7, 8, 9, 10]    # WZ pattern: maize Aug-Dec in Karur
+    yield_t_per_acre: {flood: 2.8, drip: 3.5}  # PLACEHOLDER irrigated hybrid; TNAU CCPC state avg 4,346 kg/ha = 1.76 t/acre
+    cost_per_acre: {operational: 24917}        # TNAU CCPC 2020-21: Rs 61,570/ha operational
+    water_need: med
+    labour_intensity: low
     soil_ok: [red, clay]
-    enabled: true
+    market_channel: [trader_contract, apmc_mandi]
+    sources: {cost: *COC_MAIZE, planting_months: *WZ}
 
-  groundnut:
-    display_name: "Groundnut (pods)"
-    commodity: groundnut
-    duration_days: 105
+  sorghum:
+    display_name: "Sorghum / cholam (grain)"
+    tamil_name: "சோளம்"
+    category: field
+    tier: B
+    tier_reason: "Drought-tolerant; grain + stover for cattle"
+    commodity: jowar
+    price_source: agmarknet
+    duration_days: 105                         # TNAU CO 5 hybrid / CO 30 95-105 d
     harvest_span_days: 0
-    planting_months: [6, 7, 12, 1]
-    yield_t_per_acre: {flood: 0.8, drip: 1.1}
-    cost_per_acre: {seed: 12000, fertiliser: 8000, labour: 10000, irrigation: 3000, harvest: 6000}
-    soil_ok: [red]
-    enabled: true
+    planting_months: [1, 2, 4, 5, 6, 7, 9, 10] # TNAU Karur: Jan-Feb & Apr-May irrigated; Jun-Jul, Sep-Oct rainfed
+    yield_t_per_acre: {flood: 1.76, drip: 2.0} # TNAU CO 5 hybrid irrigated 4,340 kg/ha
+    cost_per_acre: {operational: 17839}        # TNAU CCPC 2020-21: Rs 44,079/ha
+    water_need: low
+    labour_intensity: low
+    soil_ok: [red, clay]
+    market_channel: [apmc_mandi, local]
+    notes: "Stover value (fodder) not counted."
+    sources: {duration_days: *SV_SORGHUM, planting_months: *SV_SORGHUM, yield: *SV_SORGHUM, cost: *COC_SORGHUM}
 
+  pearl_millet:
+    display_name: "Pearl millet / cumbu"
+    tamil_name: "கம்பு"
+    category: field
+    tier: B
+    tier_reason: "Short, hardy; local demand"
+    commodity: bajra
+    price_source: agmarknet
+    duration_days: 85                          # TNAU CO (Cu) 10: 85-90 d
+    harvest_span_days: 0
+    planting_months: [1, 2, 3, 4, 6, 7, 9, 10] # TNAU irrigated Jan-Feb, Mar-Apr; rainfed Jun-Jul, Sep-Oct
+    yield_t_per_acre: {flood: 1.43, drip: 1.6} # TNAU CO (Cu) 10 irrigated 3,526 kg/ha
+    cost_per_acre: {seed: 1000, fertiliser: 5000, labour: 5000, irrigation: 2000, harvest: 4000}
+    water_need: low
+    labour_intensity: low
+    soil_ok: [red, clay]
+    market_channel: [apmc_mandi, local]
+    sources: {duration_days: *SV_CUMBU, planting_months: *SV_CUMBU, yield: *SV_CUMBU}
+
+  paddy:
+    display_name: "Paddy (rice)"
+    tamil_name: "நெல்"
+    category: field
+    tier: C
+    tier_reason: "Water-hungry, low margin on well water; only the clay plots can hold water"
+    commodity: paddy
+    price_source: agmarknet
+    duration_days: 135
+    harvest_span_days: 0
+    planting_months: [8, 9]                    # WZ pattern: rice Aug-Dec in Karur
+    yield_t_per_acre: {flood: 1.86, drip: 2.2} # TNAU CCPC state avg 4,591 kg/ha
+    cost_per_acre: {operational: 26165}        # TNAU CCPC 2020-21: Rs 64,653/ha
+    water_need: high
+    labour_intensity: med
+    soil_ok: [clay]
+    market_channel: [apmc_mandi, trader_contract]
+    notes: "Government DPC procurement at MSP + TN incentive is the real price floor."
+    sources: {planting_months: *WZ, yield: *COC_RICE, cost: *COC_RICE}
+
+  sugarcane:
+    display_name: "Sugarcane (plant + 2 ratoons)"
+    tamil_name: "கரும்பு"
+    category: commercial
+    tier: C
+    tier_reason: "12-month cycles, very high water, sold only to a mill at FRP: low margin per acre-month"
+    commodity: sugarcane
+    price_source: manual_annual               # FRP series in data/manual/sugarcane.csv
+    manual_recent_years: 4                    # FRP trends up; bootstrap only the latest years
+    duration_days: 365
+    harvest_span_days: 60
+    planting_months: [12, 1, 2, 3, 4, 5]       # TNAU main season early Dec-Jan, mid Feb-Mar, late Apr-May
+    multi_year: true
+    years_to_first_harvest: 1.0
+    crop_life_years: 3.0
+    yield_t_per_acre: {flood: 40.0, drip: 48.0}  # PLACEHOLDER (~100 t/ha TN irrigated); CCPC page yield is implausible
+    cost_per_acre:
+      establishment: {setts_and_planting: 25000}
+      recurring: {operational: 42506}          # TNAU CCPC 2020-21: Rs 1,05,031/ha (plant crop)
+    farmgate_discount: 0.80                    # PLACEHOLDER: harvest + transport deducted by the mill
+    water_need: high
+    labour_intensity: med
+    soil_ok: [red, clay]
+    market_channel: [trader_contract]
+    notes: "Needs a mill registration (EID Parry Pugalur is the nearest large mill). Payment delays common."
+    sources: {planting_months: *SV_CANE, cost: *COC_CANE, prices: *FRP}
+
+  # ======================================================================
+  # PULSES
+  # ======================================================================
   black_gram:
     display_name: "Black gram (urad)"
+    tamil_name: "உளுந்து"
+    category: pulse
+    tier: B
+    tier_reason: "Short legume, low input, decent price; YMV risk"
     commodity: black_gram
+    price_source: agmarknet
     duration_days: 70
     harvest_span_days: 0
-    planting_months: [2, 6, 7, 9, 10]
-    yield_t_per_acre: {flood: 0.35, drip: 0.45}
-    cost_per_acre: {seed: 2500, fertiliser: 4000, labour: 5000, irrigation: 2000, harvest: 3500}
+    planting_months: [2, 6, 7, 8, 9, 10, 11, 12, 1]   # TNAU Adipattam Jun-Aug, Purattasi Sep-Nov, Margazhi-Thai winter irrigated
+    yield_t_per_acre: {flood: 0.35, drip: 0.45} # PLACEHOLDER irrigated; TNAU CCPC state avg 557 kg/ha = 0.23 t/acre
+    cost_per_acre: {operational: 11788}         # TNAU CCPC 2020-21: Rs 29,128/ha
+    water_need: low
+    labour_intensity: low
     soil_ok: [red, clay]
-    enabled: true
+    market_channel: [apmc_mandi]
+    sources: {planting_months: *BG_SEASONS, cost: *COC_BG}
 
   green_gram:
     display_name: "Green gram (moong)"
+    tamil_name: "பாசிப்பயறு"
+    category: pulse
+    tier: B
+    tier_reason: "Short legume, low input"
     commodity: green_gram
-    duration_days: 70
+    price_source: agmarknet
+    duration_days: 65                          # TNAU 60-70 d
     harvest_span_days: 0
-    planting_months: [2, 6, 7, 9, 10]
-    yield_t_per_acre: {flood: 0.35, drip: 0.45}
-    cost_per_acre: {seed: 2500, fertiliser: 4000, labour: 5000, irrigation: 2000, harvest: 3500}
+    planting_months: [2, 3, 7, 8, 9, 10, 12, 1]  # TNAU: Karur non-delta Jul-Aug; summer Feb-Mar; Dindigul Sep-Oct; Dec-Jan
+    yield_t_per_acre: {flood: 0.35, drip: 0.45} # PLACEHOLDER irrigated; TNAU CCPC state avg 352 kg/ha
+    cost_per_acre: {operational: 8465}          # TNAU CCPC 2020-21: Rs 20,916/ha
+    water_need: low
+    labour_intensity: low
     soil_ok: [red, clay]
-    enabled: true
+    market_channel: [apmc_mandi]
+    sources: {duration_days: *GG_SEASONS, planting_months: *GG_SEASONS, cost: *COC_GG}
+
+  red_gram:
+    display_name: "Red gram (tur / pigeon pea)"
+    tamil_name: "துவரை"
+    category: pulse
+    tier: B
+    tier_reason: "Hardy, MSP-backed; long-ish duration"
+    commodity: red_gram
+    price_source: agmarknet
+    duration_days: 125                         # TNAU Co(Rg) 7: 120-130 d
+    harvest_span_days: 20
+    planting_months: [4, 5, 6, 7, 8, 9, 10, 12, 1]  # TNAU Vaigasi, Adi/Avani, Purattasi rainfed; Markazhi & Chithirai irrigated
+    yield_t_per_acre: {flood: 0.47, drip: 0.6}  # TNAU Co(Rg) 7 irrigated 1,168 kg/ha
+    cost_per_acre: {operational: 21656}         # TNAU CCPC 2020-21: Rs 53,512/ha
+    water_need: low
+    labour_intensity: low
+    soil_ok: [red]
+    market_channel: [apmc_mandi]
+    sources: {duration_days: *SV_RG, planting_months: *SV_RG, yield: *SV_RG, cost: *COC_RG}
+
+  horse_gram:
+    display_name: "Horse gram (kollu)"
+    tamil_name: "கொள்ளு"
+    category: pulse
+    tier: C
+    tier_reason: "A rainfed catch crop - uneconomic use of irrigated land"
+    commodity: horse_gram
+    price_source: agmarknet
+    duration_days: 105                         # TNAU Paiyur 2: 100-105 d
+    harvest_span_days: 0
+    planting_months: [10, 11]                  # TNAU November rainfed
+    yield_t_per_acre: {flood: 0.35, drip: 0.4}  # TNAU Paiyur 2 rainfed 870 kg/ha
+    cost_per_acre: {seed: 800, fertiliser: 1500, labour: 3000, irrigation: 0, harvest: 3000}
+    water_need: low
+    labour_intensity: low
+    soil_ok: [red]
+    market_channel: [apmc_mandi, local]
+    sources: {duration_days: *SV_HG, planting_months: *SV_HG, yield: *SV_HG}
+
+  cowpea_grain:
+    display_name: "Cowpea (grain / thattai payaru)"
+    tamil_name: "தட்டைப்பயறு"
+    category: pulse
+    tier: B
+    tier_reason: "Short, drought-tolerant pulse with Karur-specific seasons"
+    commodity: cowpea_grain
+    price_source: agmarknet
+    duration_days: 75                          # TNAU Co(CP) 7: 70-75 d
+    harvest_span_days: 0
+    planting_months: [6, 7, 8, 12, 1, 2]       # TNAU Karur: Adipattam Jun-Aug, Margazhi-Thai Dec-Feb
+    yield_t_per_acre: {flood: 0.65, drip: 0.75} # TNAU Co(CP) 7 irrigated 1,600 kg/ha
+    cost_per_acre: {seed: 2000, fertiliser: 4000, labour: 5000, irrigation: 2000, harvest: 4000}
+    water_need: low
+    labour_intensity: low
+    soil_ok: [red, clay]
+    market_channel: [apmc_mandi]
+    sources: {duration_days: *SV_COWPEA, planting_months: *SV_COWPEA, yield: *SV_COWPEA}
+
+  # ======================================================================
+  # OILSEEDS
+  # ======================================================================
+  groundnut:
+    display_name: "Groundnut (pods)"
+    tamil_name: "நிலக்கடலை"
+    category: oilseed
+    tier: B
+    tier_reason: "Classic red-soil crop; oil mills nearby"
+    commodity: groundnut
+    price_source: agmarknet
+    duration_days: 105
+    harvest_span_days: 0
+    planting_months: [6, 7, 12, 1, 4, 5]        # WZ pattern: Jun-Sep, May-Jul, Jan-Apr after other crops
+    yield_t_per_acre: {flood: 0.8, drip: 1.1}  # PLACEHOLDER irrigated; TNAU CCPC state avg 1,349 kg/ha = 0.55 t/acre
+    cost_per_acre: {operational: 25407}         # TNAU CCPC 2020-21: Rs 62,781/ha
+    water_need: med
+    labour_intensity: med
+    soil_ok: [red]
+    market_channel: [apmc_mandi, trader_contract]
+    sources: {planting_months: *WZ, cost: *COC_GN}
 
   sesame:
     display_name: "Sesame (gingelly)"
+    tamil_name: "எள்"
+    category: oilseed
+    tier: B
+    tier_reason: "Low water, short; Karur has two TNAU irrigated seasons"
     commodity: sesamum
-    duration_days: 85
+    price_source: agmarknet
+    duration_days: 85                          # TNAU TMV 7: 80-85 d
     harvest_span_days: 0
-    planting_months: [2, 3, 6, 7]
-    yield_t_per_acre: {flood: 0.25, drip: 0.32}
-    cost_per_acre: {seed: 1000, fertiliser: 4000, labour: 6000, irrigation: 2000, harvest: 4000}
+    planting_months: [2, 3, 4, 5, 9, 10]       # TNAU Karur Apr-May & Sep-Oct; Tiruppur Feb-Mar
+    yield_t_per_acre: {flood: 0.37, drip: 0.42} # TNAU TMV 7 irrigated 920 kg/ha
+    cost_per_acre: {operational: 14663}         # TNAU CCPC 2020-21: Rs 36,232/ha
+    water_need: low
+    labour_intensity: med
     soil_ok: [red]
-    enabled: true
+    market_channel: [apmc_mandi]
+    sources: {duration_days: *SV_SESAME, planting_months: *SV_SESAME, yield: *SV_SESAME, cost: *COC_SESAME}
 
+  sunflower:
+    display_name: "Sunflower"
+    tamil_name: "சூரியகாந்தி"
+    category: oilseed
+    tier: B
+    tier_reason: "TNAU lists three Karur seasons; market is thin (oil mills, MSP)"
+    commodity: sunflower
+    price_source: agmarknet
+    duration_days: 95                          # TNAU Hybrid CO 2: 90-95 d
+    harvest_span_days: 0
+    planting_months: [4, 5, 6, 7, 10, 11]      # TNAU Karur irrigated Jun-Jul, Oct-Nov, Apr-May
+    yield_t_per_acre: {flood: 0.91, drip: 1.0} # TNAU Hybrid CO 2 irrigated 2,250 kg/ha
+    cost_per_acre: {seed: 3000, fertiliser: 6000, labour: 6000, irrigation: 3000, harvest: 4000}
+    water_need: med
+    labour_intensity: low
+    soil_ok: [red, clay]
+    market_channel: [apmc_mandi, trader_contract]
+    notes: "Bird damage at seed fill."
+    sources: {duration_days: *SV_SUNFLOWER, planting_months: *SV_SUNFLOWER, yield: *SV_SUNFLOWER}
+
+  castor:
+    display_name: "Castor"
+    tamil_name: "ஆமணக்கு"
+    category: oilseed
+    tier: C
+    tier_reason: "Long (150-160 d) for a low-value seed; prices set in Gujarat; thin local trade"
+    commodity: castor_seed
+    price_source: agmarknet
+    duration_days: 155                         # TNAU YRCH 1: 150-160 d
+    harvest_span_days: 40
+    planting_months: [3, 4, 5, 6, 11, 12]      # TNAU irrigated May-Jun, Nov-Dec, Mar-Apr
+    yield_t_per_acre: {flood: 1.2, drip: 1.4}  # TNAU YRCH 1 irrigated 3,000 kg/ha
+    cost_per_acre: {seed: 2000, fertiliser: 6000, labour: 7000, irrigation: 3000, harvest: 5000}
+    water_need: low
+    labour_intensity: med
+    soil_ok: [red]
+    market_channel: [trader_contract, apmc_mandi]
+    notes: "Seeds and cake are toxic (ricin) - keep from livestock."
+    sources: {duration_days: *SV_CASTOR, planting_months: *SV_CASTOR, yield: *SV_CASTOR}
+
+  # ======================================================================
+  # COMMERCIAL / FIBRE
+  # ======================================================================
+  cotton:
+    display_name: "Cotton (seed cotton / kapas)"
+    tamil_name: "பருத்தி"
+    category: commercial
+    tier: B
+    tier_reason: "Tiruppur/Dindigul winter-irrigated cotton; CCI MSP floor; pink bollworm risk"
+    commodity: cotton
+    price_source: agmarknet
+    duration_days: 155                         # TNAU winter/summer irrigated 150-160 d
+    harvest_span_days: 50
+    planting_months: [8, 9, 2, 3]               # TNAU Dindigul/Tiruppur Aug-Sep winter, Feb-Mar summer
+    yield_t_per_acre: {flood: 0.69, drip: 1.0}  # TNAU CCPC state avg 1,715 kg/ha
+    cost_per_acre: {operational: 37580}         # TNAU CCPC 2020-21: Rs 92,860/ha
+    water_need: med
+    labour_intensity: high
+    labour_note: "3-5 hand pickings"
+    soil_ok: [red, clay]
+    market_channel: [apmc_mandi, trader_contract]
+    sources: {duration_days: *SV_COTTON, planting_months: *SV_COTTON, yield: *COC_COTTON, cost: *COC_COTTON}
+
+  chewing_tobacco:
+    display_name: "Chewing tobacco (cured leaf)"
+    tamil_name: "புகையிலை"
+    category: commercial
+    tier: A
+    tier_reason: "Vedasandur/Dindigul chewing-tobacco belt with ICAR-CTRI station and local traders"
+    price_source: scenario
+    scenario_price_unit: kg
+    scenarios:                                  # PLACEHOLDER prices: ask Vedasandur traders
+      - {name: glut, probability: 0.25, price: 120, yield_multiplier: 1.0}
+      - {name: normal, probability: 0.50, price: 180, yield_multiplier: 1.0}
+      - {name: tight, probability: 0.25, price: 240, yield_multiplier: 0.9}
+    supplementary_series: [tobacco]
+    duration_days: 150                          # transplant -> harvest ~120 d + curing (PLACEHOLDER)
+    harvest_span_days: 30
+    planting_months: [9, 10, 11, 12]            # rabi crop; CTRI: 1st fortnight of Oct planting gave best yield
+    yield_kg_per_acre: {flood: 1400, drip: 1700} # CTRI: most cultivars ~3,500+ kg/ha cured leaf; drip gave more first-grade leaf
+    cost_per_acre: {seedlings: 6000, fertiliser: 12000, labour: 40000, irrigation: 6000, curing: 15000}
+    water_need: med
+    labour_intensity: high
+    labour_note: "topping, desuckering, harvest and pit/air curing"
+    soil_ok: [red, clay]
+    market_channel: [trader_contract]
+    notes: >-
+      REGULATORY: legal to grow but sold only to licensed traders; GST/COTPA apply and
+      TN bans gutka/flavoured chewing products, so demand depends on out-of-state trade.
+      No usable public price series - talk to Vedasandur traders and CTRI-RS Vedasandur first.
+      Health/ethics: the owner may prefer to exclude it (set enabled: false).
+    sources: {planting_months: *CTRI_DATE, yield: *CTRI_DATE}
+
+  betel_vine:
+    display_name: "Betel vine (vetrilai)"
+    tamil_name: "வெற்றிலை"
+    category: plantation
+    tier: B
+    tier_reason: "Karur district grows betel (Cauvery belt); needs live standards, shade, daily water"
+    price_source: scenario
+    scenario_price_unit: kg                     # ~400 leaves/kg (2.5 g/leaf) - PLACEHOLDER conversion
+    scenarios:
+      - {name: low, probability: 0.3, price: 50, yield_multiplier: 1.0}
+      - {name: normal, probability: 0.5, price: 90, yield_multiplier: 1.0}
+      - {name: high, probability: 0.2, price: 140, yield_multiplier: 0.9}
+    supplementary_series: [betel_leaves]
+    duration_days: 150                          # planting -> first harvest (PLACEHOLDER)
+    harvest_span_days: 300
+    planting_months: [11, 12, 1, 2]             # TNAU Nov-Dec, Jan-Feb
+    multi_year: true
+    years_to_first_harvest: 0.4
+    crop_life_years: 2.5                        # TNAU SGM 1: crop duration 2-2.5 years
+    yield_kg_per_acre: {flood: 8750, drip: 9500} # TNAU 75-100 lakh leaves/ha/yr -> ~35 lakh/acre x 2.5 g
+    cost_per_acre:
+      establishment: {standards_and_setts: 150000}   # PLACEHOLDER (live standards planted 4-5 months earlier)
+      recurring: {operational: 337000}               # Thanjavur study: Rs 3.37 lakh/acre/yr
+    water_need: high
+    labour_intensity: high
+    labour_note: "harvest every 15-30 days, lowering of vines, daily maintenance"
+    soil_ok: [red, clay]
+    market_channel: [trader_contract, apmc_mandi]
+    notes: "Wilt and leaf rot are the main risks. Talk to Karur betel traders before planting."
+    sources: {planting_months: *CPG_H, crop_life_years: *BETEL_TNAU, yield: *BETEL_TNAU, cost: *BETEL_ECON}
+
+  # ======================================================================
+  # MEDICINAL
+  # ======================================================================
+  gloriosa:
+    display_name: "Gloriosa superba / glory lily (seed)"
+    tamil_name: "கண்வலிக் கிழங்கு (செங்காந்தள்)"
+    category: medicinal
+    tier: A
+    tier_reason: "Mulanur-Dharapuram-Oddanchatram-Aravakurichi is India's main glory-lily seed belt"
+    price_source: manual_annual                # data/manual/gloriosa.csv (Rs/kg dry seed)
+    supplementary_series: [kalihari]           # CEDA commodity 456 'Kalihari' (all-India) - context only
+    duration_days: 220                         # planting -> first seed harvest; TNAU 180 d crop
+    harvest_span_days: 60
+    planting_months: [7, 8]                    # TNAU Jul-Aug; WZ pattern 'Gloriosa in July' for Dindigul
+    multi_year: true
+    years_to_first_harvest: 0.6
+    crop_life_years: 4.0                       # study: 4 harvest years; growers call it a 5-year crop
+    yield_ramp: [0.72, 1.44, 1.2, 0.63]        # study: 150, 300, 250, 130 kg/acre in years 1-4
+    yield_kg_per_acre: {flood: 210, drip: 230} # TNAU 400-500 kg/ha dry seed; study mean ~208 kg/acre
+    cost_per_acre:
+      establishment: {tubers: 390000, pandal_and_drip: 60000}  # 2026: ~600 kg tubers/acre at Rs 600-700/kg
+      recurring: {operational: 200000}                          # study yrs 2-3 ~2.04-2.07 lakh; 2026 article >1.5 lakh
+    farmgate_discount: 0.97                    # CSV prices are already farm-gate
+    water_need: med
+    labour_intensity: high
+    labour_note: "daily HAND-POLLINATION through flowering, pandal training, seed drying"
+    soil_ok: [red]
+    market_channel: [trader_contract, exporter]
+    notes: >-
+      TOXIC: every part contains colchicine - keep children and livestock away; tubers can be
+      fatal if eaten. EXPORT-DEPENDENT: seed goes via intermediaries to colchicine extraction
+      firms (Italy etc.); price swung 650 -> 4,000 -> 1,175 -> 7,000 Rs/kg in a decade.
+      Talk to the growers' association (Mulanur) and two buyers before planting.
+    sources: {planting_months: *GLORY_TNAU, duration_days: *GLORY_TNAU, yield: *GLORY_STUDY,
+              crop_life_years: *GLORY_STUDY, cost: *GLORY_2026, prices: *GLORY_2026}
+
+  coleus:
+    display_name: "Coleus forskohlii (medicinal root)"
+    tamil_name: "மருந்துக் கூர்க்கன்"
+    category: medicinal
+    tier: C
+    tier_reason: "Contract-only crop (extraction firms); TNAU pattern lists it after cotton in Dindigul"
+    price_source: scenario
+    scenario_price_unit: kg
+    scenarios:                                  # PLACEHOLDER contract prices, dry root
+      - {name: buyer_defaults, probability: 0.15, price: 10, yield_multiplier: 1.0}
+      - {name: contract_price, probability: 0.70, price: 40, yield_multiplier: 1.0}
+      - {name: tight, probability: 0.15, price: 55, yield_multiplier: 1.0}
+    duration_days: 180                          # TNAU 6 months
+    harvest_span_days: 0
+    planting_months: [1, 2, 3]                  # WZ pattern: coleus Jan-Jul after cotton
+    yield_kg_per_acre: {flood: 850, drip: 900}  # TNAU dry root 2-2.2 t/ha
+    cost_per_acre: {cuttings: 15000, fertiliser: 8000, labour: 15000, irrigation: 4000, harvest_drying: 10000}
+    water_need: med
+    labour_intensity: med
+    soil_ok: [red]
+    market_channel: [trader_contract]
+    notes: "Only plant with a buy-back contract; TNAU recommends medicinal crops only with an industry tie-up."
+    sources: {duration_days: *CPG_H, yield: *CPG_H, planting_months: *WZ}
+
+  # ======================================================================
+  # FLOWERS
+  # ======================================================================
   marigold:
     display_name: "Marigold (loose flower)"
+    tamil_name: "செண்டுமல்லி"
+    category: flower
+    tier: B
+    tier_reason: "Festival-driven demand; Dindigul/Madurai flower markets"
     commodity: marigold_loose
-    duration_days: 90
-    harvest_span_days: 45
-    planting_months: [1, 6, 7, 8, 9, 10]
-    yield_t_per_acre: {flood: 5.0, drip: 7.0}
+    price_source: agmarknet
+    duration_days: 135                          # TNAU 130-150 d
+    harvest_span_days: 60
+    planting_months: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]  # TNAU year-round
+    yield_t_per_acre: {flood: 7.3, drip: 12.0}  # TNAU 18 t/ha (precision 30-35 t/ha)
     cost_per_acre: {seed: 8000, fertiliser: 10000, labour: 16000, irrigation: 5000, harvest: 14000}
+    water_need: med
+    labour_intensity: high
+    labour_note: "picking every 3-4 days"
     soil_ok: [red]
-    enabled: true
+    market_channel: [apmc_mandi, trader_contract]
+    sources: {duration_days: *CPG_H, planting_months: *CPG_H, yield: *CPG_H}
+
+  chrysanthemum:
+    display_name: "Chrysanthemum (loose flower)"
+    tamil_name: "சாமந்தி"
+    category: flower
+    tier: B
+    tier_reason: "Flower markets in Dindigul/Madurai/Coimbatore; festival season premium"
+    commodity: chrysanthemum
+    price_source: agmarknet
+    duration_days: 210                          # TNAU main crop 6-8 months
+    harvest_span_days: 90
+    planting_months: [4, 5, 6, 7]               # TNAU Jun-Jul (Apr-May for Sep-Dec flowering)
+    yield_t_per_acre: {flood: 8.0, drip: 10.0}  # TNAU 20 t/ha main crop
+    cost_per_acre: {suckers: 15000, fertiliser: 12000, labour: 20000, irrigation: 6000, harvest: 18000}
+    water_need: med
+    labour_intensity: high
+    labour_note: "pinching, staking, picking"
+    soil_ok: [red]
+    market_channel: [apmc_mandi, trader_contract]
+    sources: {duration_days: *CPG_H, planting_months: *CPG_H, yield: *CPG_H}
 
   jasmine:
-    display_name: "Jasmine (PERENNIAL - multi-year)"
+    display_name: "Jasmine (malligai)"
+    tamil_name: "மல்லிகை"
+    category: flower
+    tier: B
+    tier_reason: "Madurai/Dindigul jasmine trade; very high daily picking labour"
     commodity: jasmine
-    duration_days: 365
-    harvest_span_days: 270
-    planting_months: [6, 7, 8, 9, 10, 11]
-    yield_t_per_acre: {flood: 1.5, drip: 2.0}
-    cost_per_acre: {seed: 40000, fertiliser: 20000, labour: 60000, irrigation: 10000, harvest: 60000}
+    price_source: agmarknet
+    duration_days: 270                          # planting -> first flush (PLACEHOLDER)
+    harvest_span_days: 240
+    planting_months: [6, 7, 8, 9, 10, 11]       # TNAU Jun-Nov
+    multi_year: true
+    years_to_first_harvest: 0.75
+    crop_life_years: 12.0                       # PLACEHOLDER (bushes last 10-15 years)
+    yield_ramp: [0.4, 0.8, 1.0]
+    harvest_months: [3, 4, 5, 6, 7, 8, 9, 10]   # TNAU flowering Mar-Oct
+    yield_t_per_acre: {flood: 3.4, drip: 4.9}   # TNAU 8-9 t/ha (precision 12 t/ha)
+    cost_per_acre:
+      establishment: {plants_and_planting: 40000, land_prep: 15000}
+      recurring: {fertiliser: 20000, labour: 60000, irrigation: 10000, harvest: 60000}
+    water_need: med
+    labour_intensity: high
+    labour_note: "daily early-morning bud picking"
     soil_ok: [red]
-    enabled: false        # excluded by default: multi-year crop, needs its own NPV model
-    perennial: true
+    market_channel: [apmc_mandi, trader_contract]
+    sources: {planting_months: *CPG_H, yield: *CPG_H, harvest_months: *CPG_H}
+
+  crossandra:
+    display_name: "Crossandra (kanakambaram)"
+    tamil_name: "கனகாம்பரம்"
+    category: flower
+    tier: B
+    tier_reason: "Traditional TN loose flower; steady temple/wedding demand"
+    commodity: crossandra
+    price_source: agmarknet
+    duration_days: 90                           # PLACEHOLDER
+    harvest_span_days: 270
+    planting_months: [6, 7, 8, 9, 10]           # PLACEHOLDER
+    multi_year: true
+    years_to_first_harvest: 0.25
+    crop_life_years: 3.0                        # TNAU: 3 years including ratoon
+    yield_t_per_acre: {flood: 0.8, drip: 1.1}   # TNAU 2 t/ha/yr (tetraploid), 2.8 (Delhi)
+    cost_per_acre:
+      establishment: {seedlings: 15000}
+      recurring: {fertiliser: 10000, labour: 30000, irrigation: 6000, harvest: 30000}
+    water_need: med
+    labour_intensity: high
+    labour_note: "picking every 2 days"
+    soil_ok: [red]
+    market_channel: [apmc_mandi]
+    sources: {crop_life_years: *CPG_H, yield: *CPG_H}
+
+  tuberose:
+    display_name: "Tuberose (sampangi)"
+    tamil_name: "சம்பங்கி"
+    category: flower
+    tier: B
+    tier_reason: "Loose-flower and garland demand; Dindigul/Coimbatore markets"
+    commodity: tuberose
+    price_source: agmarknet
+    duration_days: 100                          # PLACEHOLDER
+    harvest_span_days: 240
+    planting_months: [6, 7]                     # TNAU Jun-Jul
+    multi_year: true
+    years_to_first_harvest: 0.3
+    crop_life_years: 2.75                       # TNAU 2.5-3 years
+    yield_t_per_acre: {flood: 6.0, drip: 7.0}   # TNAU 14-15 t/ha loose flowers
+    cost_per_acre:
+      establishment: {bulbs: 60000, land_prep: 10000}
+      recurring: {fertiliser: 15000, labour: 25000, irrigation: 8000, harvest: 30000}
+    water_need: med
+    labour_intensity: high
+    soil_ok: [red]
+    market_channel: [apmc_mandi, trader_contract]
+    sources: {planting_months: *CPG_H, crop_life_years: *CPG_H, yield: *CPG_H}
+
+  # ======================================================================
+  # FODDER
+  # ======================================================================
+  fodder_napier:
+    display_name: "Cumbu-Napier hybrid grass CO (BN) 5 / CO (CN) 4 (fodder)"
+    tamil_name: "கம்பு நேப்பியர் புல்"
+    category: fodder
+    tier: B
+    tier_reason: "Excellent if there is a dairy (own or neighbours'); otherwise no market"
+    price_source: scenario
+    scenario_price_unit: kg                     # green fodder Rs/kg - PLACEHOLDER
+    scenarios:
+      - {name: no_buyer_some_months, probability: 0.3, price: 1.0, yield_multiplier: 0.7}
+      - {name: normal, probability: 0.5, price: 2.0, yield_multiplier: 1.0}
+      - {name: drought_premium, probability: 0.2, price: 3.0, yield_multiplier: 0.9}
+    duration_days: 75                           # first cut (PLACEHOLDER)
+    harvest_span_days: 365
+    planting_months: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]  # TNAU irrigated throughout the year
+    multi_year: true
+    years_to_first_harvest: 0.2
+    crop_life_years: 3.0                        # PLACEHOLDER (TNAU: perennial)
+    yield_t_per_acre: {flood: 150.0, drip: 160.0}  # TNAU 360-400 t/ha/yr green fodder (7 cuts)
+    cost_per_acre:
+      establishment: {slips_and_planting: 15000}
+      recurring: {fertiliser: 15000, labour: 25000, irrigation: 8000}
+    farmgate_discount: 1.0
+    water_need: high
+    labour_intensity: med
+    soil_ok: [red, clay]
+    market_channel: [dairy_coop, local]
+    notes: "Only valuable with a dairy outlet; consider pairing with 2-4 cows (Aavin society milk)."
+    sources: {planting_months: *SV_NAPIER, yield: *SV_NAPIER}
+
+  # ======================================================================
+  # FRUITS & PLANTATION (multi-year)
+  # ======================================================================
+  moringa_ratoon:
+    display_name: "Moringa PKM-1 annual sowing + 2 ratoons (3-year)"
+    tamil_name: "முருங்கை (மறுதாம்பு)"
+    category: vegetable
+    tier: A
+    tier_reason: "Aravakurichi drumstick market; TNAU Karur pattern is annual moringa + 2 ratoon years"
+    commodity: drumstick
+    price_source: agmarknet
+    duration_days: 150
+    harvest_span_days: 150
+    planting_months: [6, 7, 8, 9, 10]
+    multi_year: true
+    years_to_first_harvest: 0.45
+    crop_life_years: 3.0                        # TNAU: ratoon crops for 3 years
+    yield_ramp: [1.0, 0.9, 0.8]                 # PLACEHOLDER ratoon decline
+    yield_t_per_acre: {flood: 20.0, drip: 22.0} # TNAU 50-55 t/ha
+    cost_per_acre:
+      establishment: {seed_and_pits: 12000}
+      recurring: {fertiliser: 15000, labour: 18000, irrigation: 6000, harvest: 18000}
+    water_need: low
+    labour_intensity: med
+    soil_ok: [red]
+    market_channel: [apmc_mandi, trader_contract, exporter]
+    notes: "Talk to moringa contract buyers (pods for export, leaf powder) at Aravakurichi/Oddanchatram."
+    sources: {crop_life_years: *MORINGA, yield: *MORINGA, planting_months: *MORINGA}
+
+  curry_leaf:
+    display_name: "Curry leaf"
+    tamil_name: "கறிவேப்பிலை"
+    category: vegetable
+    tier: B
+    tier_reason: "Western-zone (Karamadai) specialty; leaf sold by the load to traders"
+    commodity: curry_leaf
+    price_source: agmarknet
+    duration_days: 330                          # TNAU first harvest 10-12 months
+    harvest_span_days: 365
+    planting_months: [6, 7, 8, 9, 10]           # PLACEHOLDER
+    multi_year: true
+    years_to_first_harvest: 0.9
+    crop_life_years: 10.0                       # PLACEHOLDER
+    yield_ramp: [0.02, 0.27, 0.27, 0.5, 1.0]    # TNAU yr1 0.25-0.4, yr2-3 5.4, yr4 10, yr5+ 20 t/ha
+    yield_t_per_acre: {flood: 8.1, drip: 9.0}   # TNAU 20 t/ha/yr from year 5
+    cost_per_acre:
+      establishment: {seedlings: 20000}
+      recurring: {fertiliser: 15000, labour: 20000, irrigation: 6000, harvest: 15000}
+    water_need: med
+    labour_intensity: med
+    soil_ok: [red]
+    market_channel: [trader_contract, apmc_mandi]
+    sources: {duration_days: *CPG_H, yield: *CPG_H}
+
+  coconut:
+    display_name: "Coconut"
+    tamil_name: "தென்னை"
+    category: plantation
+    tier: A
+    tier_reason: "Kangeyam/Vellakoil/Pollachi coconut & copra trade next door; low labour once established"
+    price_source: scenario
+    scenario_price_unit: nos                    # Rs per nut - PLACEHOLDER
+    scenarios:
+      - {name: low, probability: 0.3, price: 10, yield_multiplier: 1.0}
+      - {name: normal, probability: 0.5, price: 15, yield_multiplier: 1.0}
+      - {name: high, probability: 0.2, price: 25, yield_multiplier: 0.9}
+    supplementary_series: [coconut]
+    duration_days: 1825
+    harvest_span_days: 365
+    planting_months: [6, 7, 12, 1]              # TNAU Jun-Jul, Dec-Jan
+    multi_year: true
+    years_to_first_harvest: 5.0                 # PLACEHOLDER (hybrids/dwarfs 4-5, talls 6-7)
+    crop_life_years: 30.0                       # model horizon; palms bear 60+ years
+    yield_ramp: [0.3, 0.6, 0.8, 1.0]
+    yield_nos_per_acre: {flood: 5000, drip: 6000}  # PLACEHOLDER ~70 palms x 70-85 nuts
+    cost_per_acre:
+      establishment: {seedlings_and_pits: 40000, land_prep: 10000}
+      recurring: {fertiliser: 15000, labour: 12000, irrigation: 8000, harvest: 10000}
+    water_need: high
+    labour_intensity: low
+    soil_ok: [red, clay]
+    market_channel: [trader_contract, local]
+    notes: "Agmarknet coconut quotes mix per-1000-nut and per-quintal units, so the model uses scenarios."
+    sources: {planting_months: *CPG_H}
+
+  mango:
+    display_name: "Mango (grafted)"
+    tamil_name: "மா"
+    category: fruit
+    tier: B
+    tier_reason: "Dindigul is a TNAU-listed mango district; long gestation"
+    commodity: mango
+    price_source: agmarknet
+    duration_days: 1460
+    harvest_span_days: 90
+    planting_months: [7, 8, 9, 10, 11, 12]      # TNAU Jul-Dec
+    multi_year: true
+    years_to_first_harvest: 4.0                 # PLACEHOLDER
+    crop_life_years: 30.0
+    yield_ramp: [0.2, 0.4, 0.6, 0.8, 1.0]
+    harvest_months: [3, 4, 5, 6]                # TNAU harvest Mar-Jun
+    yield_t_per_acre: {flood: 3.6, drip: 4.0}   # TNAU 8-10 t/ha up to 15 years
+    cost_per_acre:
+      establishment: {grafts_and_pits: 30000, land_prep: 10000}
+      recurring: {fertiliser: 10000, labour: 10000, irrigation: 5000, spraying: 8000}
+    water_need: low
+    labour_intensity: low
+    soil_ok: [red]
+    market_channel: [trader_contract, apmc_mandi]
+    notes: "Usually sold as a standing crop to pre-harvest contractors."
+    sources: {planting_months: *CPG_H, yield: *CPG_H, harvest_months: *CPG_H}
+
+  banana:
+    display_name: "Banana (Poovan/Rasthali, main + 1 ratoon)"
+    tamil_name: "வாழை"
+    category: fruit
+    tier: B
+    tier_reason: "Karur is a TNAU-listed banana district; wind and price risk"
+    commodity: banana
+    price_source: agmarknet
+    duration_days: 420                          # TNAU 12-15 months
+    harvest_span_days: 60
+    planting_months: [1, 2, 11, 12]             # TNAU garden land Jan-Feb, Nov-Dec
+    multi_year: true
+    years_to_first_harvest: 1.15
+    crop_life_years: 2.3
+    yield_t_per_acre: {flood: 18.0, drip: 24.0} # TNAU Poovan/Rasthali 40-50 t/ha; Grand Naine 70-80
+    cost_per_acre:
+      establishment: {suckers: 20000, land_prep: 8000}
+      recurring: {fertiliser: 25000, labour: 25000, irrigation: 10000, propping: 10000}
+    water_need: high
+    labour_intensity: med
+    soil_ok: [red, clay]
+    market_channel: [trader_contract, apmc_mandi]
+    sources: {duration_days: *CPG_H, planting_months: *CPG_H, yield: *CPG_H}
+
+  papaya:
+    display_name: "Papaya"
+    tamil_name: "பப்பாளி"
+    category: fruit
+    tier: B
+    tier_reason: "Fast-bearing fruit; ring-spot virus risk; sells to traders/papain units"
+    commodity: papaya
+    price_source: agmarknet
+    duration_days: 270
+    harvest_span_days: 300
+    planting_months: [6, 7, 8, 9]               # TNAU Jun-Sep
+    multi_year: true
+    years_to_first_harvest: 0.75
+    crop_life_years: 2.25                       # TNAU 24-30 months
+    yield_t_per_acre: {flood: 36.0, drip: 40.0} # TNAU CO 7 200-225 t/ha over the crop -> per year
+    cost_per_acre:
+      establishment: {seedlings: 15000, land_prep: 8000}
+      recurring: {fertiliser: 20000, labour: 15000, irrigation: 8000, harvest: 12000}
+    water_need: med
+    labour_intensity: med
+    soil_ok: [red]
+    market_channel: [trader_contract, apmc_mandi]
+    sources: {planting_months: *CPG_H, crop_life_years: *CPG_H, yield: *CPG_H}
+
+  guava:
+    display_name: "Guava"
+    tamil_name: "கொய்யா"
+    category: fruit
+    tier: B
+    tier_reason: "Dindigul is a TNAU-listed guava district; two crops a year"
+    commodity: guava
+    price_source: agmarknet
+    duration_days: 900
+    harvest_span_days: 150
+    planting_months: [6, 7, 8, 9, 10, 11, 12]   # TNAU Jun-Dec
+    multi_year: true
+    years_to_first_harvest: 2.5                 # TNAU bears in 2-3 years
+    crop_life_years: 20.0
+    yield_ramp: [0.4, 0.7, 1.0]
+    yield_t_per_acre: {flood: 10.0, drip: 12.0} # TNAU 25 t/ha
+    cost_per_acre:
+      establishment: {layers_and_pits: 25000, land_prep: 8000}
+      recurring: {fertiliser: 10000, labour: 12000, irrigation: 5000, harvest: 10000}
+    water_need: med
+    labour_intensity: med
+    soil_ok: [red]
+    market_channel: [apmc_mandi, trader_contract]
+    sources: {planting_months: *CPG_H, years_to_first_harvest: *CPG_H, yield: *CPG_H}
+
+  sapota:
+    display_name: "Sapota (chikoo)"
+    tamil_name: "சப்போட்டா"
+    category: fruit
+    tier: B
+    tier_reason: "Dindigul TNAU district; hardy on red soil; WZ pattern lists sapota"
+    commodity: sapota
+    price_source: agmarknet
+    duration_days: 1095
+    harvest_span_days: 180
+    planting_months: [6, 7, 8, 9, 10, 11, 12]   # TNAU Jun-Dec
+    multi_year: true
+    years_to_first_harvest: 3.0                 # PLACEHOLDER
+    crop_life_years: 30.0
+    yield_ramp: [0.2, 0.4, 0.6, 0.8, 1.0]
+    yield_t_per_acre: {flood: 9.0, drip: 10.0}  # TNAU 20-25 t/ha/yr
+    cost_per_acre:
+      establishment: {grafts_and_pits: 25000, land_prep: 8000}
+      recurring: {fertiliser: 10000, labour: 10000, irrigation: 5000, harvest: 10000}
+    water_need: med
+    labour_intensity: low
+    soil_ok: [red]
+    market_channel: [trader_contract, apmc_mandi]
+    sources: {planting_months: *CPG_H, yield: *CPG_H}
+
+  aonla:
+    display_name: "Aonla / amla (Indian gooseberry)"
+    tamil_name: "நெல்லி"
+    category: fruit
+    tier: C
+    tier_reason: "Hardy, but fresh market is thin and processor-dependent"
+    commodity: amla
+    price_source: agmarknet
+    duration_days: 1460
+    harvest_span_days: 90
+    planting_months: [7, 8]                     # TNAU Jul-Aug
+    multi_year: true
+    years_to_first_harvest: 4.0                 # PLACEHOLDER
+    crop_life_years: 30.0
+    yield_ramp: [0.3, 0.6, 1.0]
+    yield_t_per_acre: {flood: 6.4, drip: 7.0}   # TNAU 100 kg/tree x ~64 trees/acre (8 m spacing PLACEHOLDER)
+    cost_per_acre:
+      establishment: {grafts_and_pits: 20000, land_prep: 8000}
+      recurring: {fertiliser: 8000, labour: 8000, irrigation: 4000, harvest: 8000}
+    water_need: low
+    labour_intensity: low
+    soil_ok: [red]
+    market_channel: [trader_contract]
+    sources: {planting_months: *CPG_H, yield: *CPG_H}
+
+  acid_lime:
+    display_name: "Acid lime"
+    tamil_name: "எலுமிச்சை"
+    category: fruit
+    tier: B
+    tier_reason: "Dindigul/Periyakulam lime belt; summer price spikes"
+    commodity: lime
+    price_source: agmarknet
+    duration_days: 1200
+    harvest_span_days: 240
+    planting_months: [6, 7, 8, 9, 10, 11, 12]   # TNAU Jun-Dec
+    multi_year: true
+    years_to_first_harvest: 3.5                 # TNAU bearing from 3-4 years
+    crop_life_years: 20.0
+    yield_ramp: [0.4, 0.7, 1.0]
+    yield_t_per_acre: {flood: 4.0, drip: 5.0}   # PLACEHOLDER (TNAU text '.25 t/ha/yr' is garbled)
+    cost_per_acre:
+      establishment: {seedlings_and_pits: 20000, land_prep: 8000}
+      recurring: {fertiliser: 10000, labour: 10000, irrigation: 5000, harvest: 10000}
+    water_need: med
+    labour_intensity: med
+    soil_ok: [red]
+    market_channel: [apmc_mandi, trader_contract]
+    sources: {planting_months: *CPG_H, years_to_first_harvest: *CPG_H}
+
+  pomegranate:
+    display_name: "Pomegranate"
+    tamil_name: "மாதுளை"
+    category: fruit
+    tier: C
+    tier_reason: "TNAU lists Dindigul, but bacterial blight wipes out plantings; specialist crop"
+    commodity: pomegranate
+    price_source: agmarknet
+    duration_days: 900
+    harvest_span_days: 90
+    planting_months: [6, 7, 8, 9, 10, 11, 12]   # TNAU Jun-Dec
+    multi_year: true
+    years_to_first_harvest: 2.5                 # PLACEHOLDER
+    crop_life_years: 15.0
+    yield_ramp: [0.4, 0.8, 1.0]
+    yield_t_per_acre: {flood: 8.0, drip: 9.0}   # TNAU 20-25 t/ha/yr
+    cost_per_acre:
+      establishment: {plants_and_pits: 40000, land_prep: 10000}
+      recurring: {fertiliser: 20000, labour: 20000, irrigation: 6000, spraying: 20000}
+    water_need: med
+    labour_intensity: med
+    soil_ok: [red]
+    market_channel: [trader_contract, exporter]
+    sources: {planting_months: *CPG_H, yield: *CPG_H}
+
+  tamarind:
+    display_name: "Tamarind (grafted)"
+    tamil_name: "புளி"
+    category: fruit
+    tier: C
+    tier_reason: "10+ years to full bearing; better as a boundary tree than a plot crop"
+    commodity: tamarind
+    price_source: agmarknet
+    duration_days: 1825
+    harvest_span_days: 60
+    planting_months: [6, 7, 8, 9, 10, 11]       # TNAU Jun-Nov
+    multi_year: true
+    years_to_first_harvest: 5.0                 # TNAU grafts yield from 4-6 years
+    crop_life_years: 40.0
+    yield_ramp: [0.1, 0.2, 0.3, 0.4, 0.5, 0.7, 1.0]
+    yield_t_per_acre: {flood: 6.0, drip: 6.0}   # TNAU 150-250 kg/tree after 10 y x ~40 trees/acre (PLACEHOLDER spacing)
+    cost_per_acre:
+      establishment: {grafts_and_pits: 15000, land_prep: 5000}
+      recurring: {fertiliser: 4000, labour: 5000, irrigation: 2000, harvest_processing: 15000}
+    water_need: low
+    labour_intensity: low
+    soil_ok: [red]
+    market_channel: [trader_contract, apmc_mandi]
+    sources: {planting_months: *CPG_H, years_to_first_harvest: *CPG_H, yield: *CPG_H}
+
+  elephant_foot_yam:
+    display_name: "Elephant foot yam (senai)"
+    tamil_name: "சேனைக் கிழங்கு"
+    category: vegetable
+    tier: C
+    tier_reason: "Very high seed-corm cost and thin local market"
+    price_source: scenario
+    scenario_price_unit: kg
+    scenarios:                                  # PLACEHOLDER farm-gate Rs/kg
+      - {name: low, probability: 0.3, price: 15, yield_multiplier: 1.0}
+      - {name: normal, probability: 0.5, price: 25, yield_multiplier: 1.0}
+      - {name: high, probability: 0.2, price: 35, yield_multiplier: 1.0}
+    duration_days: 240                          # TNAU 240 d (8-9 months)
+    harvest_span_days: 0
+    planting_months: [2, 3, 4, 5]               # TNAU Feb-Mar & Apr-May
+    yield_t_per_acre: {flood: 13.0, drip: 15.0} # TNAU 30-35 t/ha
+    cost_per_acre: {seed_corms: 80000, fertiliser: 12000, labour: 15000, irrigation: 6000, harvest: 10000}
+    water_need: med
+    labour_intensity: med
+    soil_ok: [red]
+    market_channel: [apmc_mandi, trader_contract]
+    sources: {duration_days: *CPG_H, planting_months: *CPG_H, yield: *CPG_H}
+
+# Crops considered and DROPPED as wrong for this site (hill or delta crops):
+#   potato, cabbage, cauliflower, carrot, beetroot, garlic, peas (plains crop exists but
+#   tiny local market), cardamom, coffee, tea, pepper, clove, nutmeg, cinnamon, rubber,
+#   arecanut, oil palm, apple/pear/plum/peach, grapes (Cumbum valley specialty, high
+#   capital), jute, wheat, jatropha (no buyer), tropical sugarbeet / sweet sorghum
+#   (need a factory tie-up that does not exist locally).

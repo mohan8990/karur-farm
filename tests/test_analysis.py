@@ -76,12 +76,9 @@ def test_labour_profile_prorates_picking():
 
 @pytest.fixture(scope="module")
 def synth_project(tmp_path_factory):
-    import shutil
-    from conftest import REPO
-    from farm.config import get_paths
+    from conftest import copy_project
     root = tmp_path_factory.mktemp("proj")
-    shutil.copytree(REPO / "config", root / "config")
-    paths = get_paths(root)
+    paths = copy_project(root)
     generate(paths, years=5, end=date(2024, 12, 31), seed=1)
     info = build_db(paths)
     assert info["by_source"].keys() == {"synthetic"}

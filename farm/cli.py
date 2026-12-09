@@ -150,6 +150,8 @@ def harvest_dist_cmd(
     month: Optional[int] = typer.Option(None, help="planting month 1-12"),
     day: int = typer.Option(1, help="planting day of month"),
     all_: bool = typer.Option(False, "--all", help="every enabled crop x allowed planting month"),
+    include_multi_year: bool = typer.Option(False, "--include-multi-year",
+                                            help="also list multi-year crops (annual price distribution)"),
 ) -> None:
     """Distribution of mandi price in the harvest window across past years."""
     from farm.analysis import harvest_dist as H
@@ -160,18 +162,19 @@ def harvest_dist_cmd(
     cfg = load_crops(paths.config / "crops.yaml")
     mk = local_markets(load_markets(paths.config / "markets.yaml"))
     if all_ or not crop:
-        t = H.table_all(data.df, cfg, mk, day=day, crops=[crop] if crop else None)
+        t = H.table_all(data.df, cfg, mk, day=day, crops=[crop] if crop else None,
+                        include_multi_year=include_multi_year)
         paths.reports.mkdir(exist_ok=True)
         t.to_csv(paths.reports / "harvest_dist.csv", index=False)
-        cols = ["crop", "plant_month", "harvest_from", "harvest_to", "n_years", "p10", "median",
-                "p90", "breakeven", "frac_below_breakeven"]
-        _show(t[cols], "Harvest-window modal price (Rs/quintal)", max_rows=200)
+        cols = ["crop", "price_source", "plant_month", "harvest_from", "harvest_to", "n_years", "p10",
+                "median", "p90", "breakeven", "frac_below_breakeven"]
+        _show(t[cols], "Harvest-window price (Rs/quintal; coconut Rs/nut)", max_rows=300)
         console.print(f"wrote {paths.reports / 'harvest_dist.csv'}")
         return
     if month is None:
         raise typer.BadParameter("--month is required with --crop (or use --all)")
-    d = H.distribution(data.df, cfg.crops[crop], mk, month, day, irrigation=cfg.irrigation,
-                       pad=cfg.harvest_window_pad_days)
+    d = H.distribution_any(data.df, cfg.crops[crop], mk, month, day, irrigation=cfg.irrigation,
+                           pad=cfg.harvest_window_pad_days)
     console.print(d.row())
     _show(pd.DataFrame({"year": list(d.yearly), "harvest_price": list(d.yearly.values())}),
           "Per-year harvest-window median")
@@ -192,6 +195,10 @@ def simulate(
     yield_cv: float = 0.15,
     seed: int = 7,
     calendar: Optional[Path] = typer.Option(None, help="evaluate this CSV (plot,crop,plant) instead of optimising"),
+    include_multi_year: bool = typer.Option(False, "--include-multi-year",
+                                            help="let the optimiser plant multi-year crops (excluded by default)"),
+    max_multi_year_share: Optional[float] = typer.Option(
+        None, help="max share of acreage in multi-year crops (default: crops.yaml, 0.20)"),
 ) -> None:
     """Optimise a staggered planting calendar and bootstrap its margin."""
     from farm.analysis import simulate as SIM
@@ -207,7 +214,8 @@ def simulate(
     p = SIM.SimParams(start=st, horizon_days=horizon_days, max_share=max_share,
                       min_gap_days=min_gap_days, max_plots_per_batch=max_plots_per_batch,
                       labour_cap_acres=labour_cap, risk_aversion=risk_aversion, min_p10=min_p10,
-                      restarts=restarts, n_draws=draws, yield_cv=yield_cv, seed=seed)
+                      restarts=restarts, n_draws=draws, yield_cv=yield_cv, seed=seed,
+                      include_multi_year=include_multi_year, max_multi_year_share=max_multi_year_share)
     if calendar:
         m = SIM.evaluate_calendar(data.df, cfg, plots, mk, p, pd.read_csv(calendar))
         console.print_json(json.dumps(m))
@@ -218,12 +226,40 @@ def simulate(
                             "SYNTHETIC DATA" if data.is_synthetic else "")
     df = res.frame()
     mix = df.groupby("crop").agg(plantings=("plot", "size"), acres=("acres", "sum"),
-                                 exp_margin=("exp_margin", "sum")).reset_index()
+                                 exp_margin=("exp_margin", "sum"),
+                                 multi_year=("multi_year", "first")).reset_index()
     _show(mix.sort_values("exp_margin", ascending=False), "Crop mix")
     m = res.metrics
     console.print(f"Expected margin Rs {m['expected_margin']:,.0f} | p10 Rs {m['p10_margin']:,.0f} | "
                   f"P(loss) {m['prob_loss']:.1%} | max drawdown (mean) Rs {m['max_drawdown_mean']:,.0f}")
     console.print(f"wrote {files['csv']}, {files['json']}, {png}")
+
+
+@app.command()
+def crops(
+    tier: Optional[List[str]] = typer.Option(None, "--tier", "-t", help="A, B or C (repeatable)"),
+    category: Optional[List[str]] = typer.Option(None, "--category", "-c", help="e.g. vegetable, flower"),
+    multi_year: Optional[bool] = typer.Option(None, "--multi-year/--sub-annual",
+                                              help="only multi-year / only sub-annual crops"),
+    sources: bool = typer.Option(False, "--sources", help="also show which fields are sourced"),
+    markdown: bool = typer.Option(False, "--markdown", help="print a markdown table (for the README)"),
+) -> None:
+    """Print the crop catalog (config/crops.yaml)."""
+    from farm.catalog import catalog_frame
+    paths = get_paths()
+    cfg = load_crops(paths.config / "crops.yaml")
+    df = catalog_frame(cfg, tiers=tier, categories=category, multi_year=multi_year,
+                       with_sources=sources)
+    if markdown:
+        from farm.analysis.report import md_table
+        console.print(md_table(df), markup=False, highlight=False, soft_wrap=True)
+        return
+    t = Table(title=f"Crop catalog ({len(df)} crops)", show_lines=False)
+    for c in df.columns:
+        t.add_column(str(c), overflow="fold")
+    for row in df.itertuples(index=False):
+        t.add_row(*[str(v) for v in row])
+    console.print(t)
 
 
 @app.command()
@@ -238,7 +274,8 @@ def report() -> None:
         console.print("no plan found; running `farm simulate` with defaults")
         simulate(start=None, horizon_days=365, max_share=0.40, min_gap_days=14, max_plots_per_batch=2,
                  labour_cap=3.0, risk_aversion=0.5, min_p10=0.0, restarts=30, draws=4000,
-                 yield_cv=0.15, seed=7, calendar=None)
+                 yield_cv=0.15, seed=7, calendar=None, include_multi_year=False,
+                 max_multi_year_share=None)
     path = build_report(paths, data, load_crops(paths.config / "crops.yaml"),
                         load_markets(paths.config / "markets.yaml"), plan_csv, plan_json)
     console.print(f"wrote {path}")

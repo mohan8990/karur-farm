@@ -1,44 +1,89 @@
-# Agmarknet portal IDs used in the SearchCmmMkt.aspx query string.
+# Agmarknet commodity / state IDs.
 #
-# EVERY ID IN THIS FILE IS UNVERIFIED. They are best-known values collected
-# from public scrapers / memory and have NOT been checked against the live
-# portal. Before trusting any data, run on a machine that can reach
-# agmarknet.gov.in:
+# EVERY ID IN THIS FILE IS UNVERIFIED.
 #
-#     uv run farm ingest --list-ids
+# Since the crop-catalog expansion the IDs below are taken from the CEDA (Ashoka)
+# Agmarknet mirror's /api/commodities list (captured 2026-12-09), on the assumption that
+# CEDA re-uses Agmarknet's commodity ids. The ids it shares with the earlier
+# hand-collected list agree (onion 23, tomato 78, brinjal 35, bhindi 85, green chilli 87,
+# maize 4, groundnut 10, ...); where they disagreed the old value is kept in a comment
+# (`legacy:`). The live agmarknet.gov.in is now "Agmarknet 2.0" (captcha-gated, see
+# README), so these ids are mostly used to (a) map commodity names in manual CSV
+# exports to our keys and (b) document the CEDA ids. `config/ceda_ids.yaml` is what the
+# primary (CEDA) ingest actually uses.
 #
-# which fetches the live <select> options (ddlCommodity, ddlState, and,
-# best-effort, ddlDistrict / ddlMarket) and writes
-# config/agmarknet_ids.live.yaml plus a diff against this file.
-#
-# `name` is the exact label Agmarknet shows (also sent as Tx_CommodityHead).
+# `name` is the label Agmarknet / CEDA shows. Keys are the canonical commodity keys
+# referenced by config/crops.yaml (`commodity:`).
 
 states:
   TN: {name: "Tamil Nadu", verified: false}
   MH: {name: "Maharashtra", verified: false}
-  KK: {name: "Karnataka", verified: false}   # Agmarknet code for Karnataka believed to be "KK", not "KA"
+  KK: {name: "Karnataka", verified: false}   # legacy portal code for Karnataka believed to be "KK", not "KA"
 
 commodities:
-  onion:            {id: 23,  name: "Onion",              verified: false}
-  tomato:           {id: 78,  name: "Tomato",             verified: false}
-  brinjal:          {id: 35,  name: "Brinjal",            verified: false}
-  bhindi:           {id: 85,  name: "Bhindi(Ladies Finger)", verified: false}
-  green_chilli:     {id: 87,  name: "Green Chilli",       verified: false}
-  maize:            {id: 4,   name: "Maize",              verified: false}
-  groundnut:        {id: 10,  name: "Groundnut",          verified: false}
+  # --- vegetables
+  onion:            {id: 23,  name: "Onion",                         verified: false}
+  tomato:           {id: 78,  name: "Tomato",                        verified: false}
+  brinjal:          {id: 35,  name: "Brinjal",                       verified: false}
+  bhindi:           {id: 85,  name: "Bhindi(Ladies Finger)",         verified: false}   # CEDA also 155 "Ladies Finger"
+  green_chilli:     {id: 87,  name: "Green Chilli",                  verified: false}   # CEDA also 491 "Bajji chilli"
+  dry_chillies:     {id: 132, name: "Dry Chillies",                  verified: false}
+  cluster_beans:    {id: 80,  name: "Cluster beans",                 verified: false}
+  coriander_leaves: {id: 43,  name: "Coriander(Leaves)",             verified: false}
+  bitter_gourd:     {id: 81,  name: "Bitter gourd",                  verified: false}
+  ridge_gourd:      {id: 160, name: "Ridgeguard(Tori)",              verified: false}   # legacy: 83 (83 is Ashgourd in CEDA)
+  snake_gourd:      {id: 156, name: "Snakeguard",                    verified: false}   # legacy: 84 (84 is Pumpkin in CEDA)
+  bottle_gourd:     {id: 82,  name: "Bottle gourd",                  verified: false}
+  ash_gourd:        {id: 83,  name: "Ashgourd",                      verified: false}
+  pumpkin:          {id: 84,  name: "Pumpkin",                       verified: false}
+  cucumber:         {id: 159, name: "Cucumbar(Kheera)",              verified: false}
+  water_melon:      {id: 73,  name: "Water Melon",                   verified: false}   # legacy: 110
+  musk_melon:       {id: 187, name: "Karbuja(Musk Melon)",           verified: false}
+  amaranthus:       {id: 86,  name: "Amaranthus",                    verified: false}
+  cowpea_veg:       {id: 89,  name: "Cowpea(Veg)",                   verified: false}
+  lablab:           {id: 94,  name: "Beans",                         verified: false}   # avarai has no clear Agmarknet label - CHECK
+  sweet_potato:     {id: 152, name: "Sweet Potato",                  verified: false}
+  tapioca:          {id: 100, name: "Tapioca",                       verified: false}
+  drumstick:        {id: 168, name: "Drumstick",                     verified: false}   # legacy: 94 (94 is Beans in CEDA)
+  curry_leaf:       {id: 486, name: "Curry Leaf",                    verified: false}
+  # --- spices
+  turmeric:         {id: 39,  name: "Turmeric",                      verified: false}
+  # --- cereals / millets
+  maize:            {id: 4,   name: "Maize",                         verified: false}
+  jowar:            {id: 5,   name: "Jowar(Sorghum)",                verified: false}
+  bajra:            {id: 28,  name: "Bajra(Pearl Millet/Cumbu)",     verified: false}
+  paddy:            {id: 2,   name: "Paddy(Dhan)(Common)",           verified: false}
+  # --- pulses
   black_gram:       {id: 8,   name: "Black Gram (Urd Beans)(Whole)", verified: false}
   green_gram:       {id: 9,   name: "Green Gram (Moong)(Whole)",     verified: false}
+  red_gram:         {id: 49,  name: "Arhar (Tur/Red Gram)(Whole)",   verified: false}   # CEDA also 7 "Red Gram"
+  horse_gram:       {id: 114, name: "Kulthi(Horse Gram)",            verified: false}
+  cowpea_grain:     {id: 92,  name: "Cowpea (Lobia/Karamani)",       verified: false}
+  # --- oilseeds / commercial
+  groundnut:        {id: 10,  name: "Groundnut",                     verified: false}   # CEDA also 312 "Groundnut pods (raw)"
   sesamum:          {id: 11,  name: "Sesamum(Sesame,Gingelly,Til)",  verified: false}
-  cotton:           {id: 15,  name: "Cotton",             verified: false}
-  turmeric:         {id: 39,  name: "Turmeric",           verified: false}
-  coriander_leaves: {id: 43,  name: "Coriander(Leaves)",  verified: false}
-  cluster_beans:    {id: 80,  name: "Cluster beans",      verified: false}
-  bitter_gourd:     {id: 81,  name: "Bitter gourd",       verified: false}
-  ridge_gourd:      {id: 83,  name: "Ridgeguard(Tori)",   verified: false}
-  snake_gourd:      {id: 84,  name: "Snakeguard",         verified: false}
-  water_melon:      {id: 110, name: "Water Melon",        verified: false}
-  jasmine:          {id: 283, name: "Jasmine",            verified: false}
-  marigold_loose:   {id: 358, name: "Marigold(loose)",    verified: false}
-  drumstick:        {id: 94,  name: "Drumstick",          verified: false}
-  cabbage:          {id: 154, name: "Cabbage",            verified: false}
-  carrot:           {id: null, name: "Carrot",            verified: false}  # ID unknown; fill from --list-ids
+  sunflower:        {id: 14,  name: "Sunflower",                     verified: false}   # CEDA also 285 "Sunflower Seed"
+  castor_seed:      {id: 123, name: "Castor Seed",                   verified: false}
+  cotton:           {id: 15,  name: "Cotton",                        verified: false}
+  sugarcane:        {id: 150, name: "Sugarcane",                     verified: false}   # crop priced from FRP (manual) - reference only
+  # --- flowers
+  marigold_loose:   {id: 405, name: "Marigold(loose)",               verified: false}   # legacy: 358 (358 is Onion Green in CEDA); CEDA also 235
+  jasmine:          {id: 229, name: "Jasmine",                       verified: false}   # legacy: 283
+  chrysanthemum:    {id: 231, name: "Chrysanthemum(Loose)",          verified: false}   # CEDA also 402
+  crossandra:       {id: 472, name: "Cossandra",                     verified: false}   # CEDA also 233 "Kankambra"
+  tuberose:         {id: 408, name: "Tube Rose(Loose)",              verified: false}   # CEDA also 377 / 401
+  # --- fruits
+  mango:            {id: 20,  name: "Mango",                         verified: false}
+  banana:           {id: 19,  name: "Banana",                        verified: false}   # CEDA also 90 "Banana - Green"
+  papaya:           {id: 72,  name: "Papaya",                        verified: false}
+  guava:            {id: 185, name: "Guava",                         verified: false}
+  sapota:           {id: 71,  name: "Chikoos(Sapota)",               verified: false}
+  amla:             {id: 355, name: "Amla(Nelli Kai)",               verified: false}   # CEDA also 494
+  lime:             {id: 180, name: "Lime",                          verified: false}
+  pomegranate:      {id: 190, name: "Pomegranate",                   verified: false}
+  tamarind:         {id: 261, name: "Tamarind Fruit",                verified: false}
+  # --- supplementary series (context only; the crop is priced from manual/scenario data)
+  kalihari:         {id: 456, name: "Kalihari",                      verified: false}   # Gloriosa superba (Hindi name)
+  tobacco:          {id: 141, name: "Tobacco",                       verified: false}
+  betel_leaves:     {id: 143, name: "Betal Leaves",                  verified: false}
+  coconut:          {id: 138, name: "Coconut",                       verified: false}
