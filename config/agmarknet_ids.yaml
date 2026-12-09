@@ -1,0 +1,44 @@
+# Agmarknet portal IDs used in the SearchCmmMkt.aspx query string.
+#
+# EVERY ID IN THIS FILE IS UNVERIFIED. They are best-known values collected
+# from public scrapers / memory and have NOT been checked against the live
+# portal. Before trusting any data, run on a machine that can reach
+# agmarknet.gov.in:
+#
+#     uv run farm ingest --list-ids
+#
+# which fetches the live <select> options (ddlCommodity, ddlState, and,
+# best-effort, ddlDistrict / ddlMarket) and writes
+# config/agmarknet_ids.live.yaml plus a diff against this file.
+#
+# `name` is the exact label Agmarknet shows (also sent as Tx_CommodityHead).
+
+states:
+  TN: {name: "Tamil Nadu", verified: false}
+  MH: {name: "Maharashtra", verified: false}
+  KK: {name: "Karnataka", verified: false}   # Agmarknet code for Karnataka believed to be "KK", not "KA"
+
+commodities:
+  onion:            {id: 23,  name: "Onion",              verified: false}
+  tomato:           {id: 78,  name: "Tomato",             verified: false}
+  brinjal:          {id: 35,  name: "Brinjal",            verified: false}
+  bhindi:           {id: 85,  name: "Bhindi(Ladies Finger)", verified: false}
+  green_chilli:     {id: 87,  name: "Green Chilli",       verified: false}
+  maize:            {id: 4,   name: "Maize",              verified: false}
+  groundnut:        {id: 10,  name: "Groundnut",          verified: false}
+  black_gram:       {id: 8,   name: "Black Gram (Urd Beans)(Whole)", verified: false}
+  green_gram:       {id: 9,   name: "Green Gram (Moong)(Whole)",     verified: false}
+  sesamum:          {id: 11,  name: "Sesamum(Sesame,Gingelly,Til)",  verified: false}
+  cotton:           {id: 15,  name: "Cotton",             verified: false}
+  turmeric:         {id: 39,  name: "Turmeric",           verified: false}
+  coriander_leaves: {id: 43,  name: "Coriander(Leaves)",  verified: false}
+  cluster_beans:    {id: 80,  name: "Cluster beans",      verified: false}
+  bitter_gourd:     {id: 81,  name: "Bitter gourd",       verified: false}
+  ridge_gourd:      {id: 83,  name: "Ridgeguard(Tori)",   verified: false}
+  snake_gourd:      {id: 84,  name: "Snakeguard",         verified: false}
+  water_melon:      {id: 110, name: "Water Melon",        verified: false}
+  jasmine:          {id: 283, name: "Jasmine",            verified: false}
+  marigold_loose:   {id: 358, name: "Marigold(loose)",    verified: false}
+  drumstick:        {id: 94,  name: "Drumstick",          verified: false}
+  cabbage:          {id: 154, name: "Cabbage",            verified: false}
+  carrot:           {id: null, name: "Carrot",            verified: false}  # ID unknown; fill from --list-ids

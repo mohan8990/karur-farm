@@ -1,0 +1,38 @@
+# Target mandis. Market names are BEST-EFFORT guesses at Agmarknet spelling
+# (UNVERIFIED). Matching is done on a normalised name (lowercase, punctuation
+# stripped) with prefix match against every alias, so "Trichy(Thiruverumbur)"
+# matches alias "trichy".
+#
+# district_id / market_id: if both are known (from `farm ingest --list-ids`)
+# the scraper requests that single market; if null, it requests the whole
+# state (Tx_District=0, Tx_Market=0) for the commodity and filters rows by
+# market name afterwards. State-wide requests are bigger but need no IDs.
+#
+# role: local     -> used for harvest-price distributions & the simulator
+#       benchmark -> out-of-state reference markets (onion only by default);
+#                    ingested and shown in seasonality, not used for local margins
+
+defaults:
+  farm_location: {lat: 10.6467, lon: 77.8287, note: "SW of Karur, near Dindigul border; TNAU Western Zone"}
+
+markets:
+  # --- Tamil Nadu: local selling options -------------------------------
+  - {state: TN, district: Dindigul,   market: Oddanchatram, aliases: [Oddanchatram, Oddanchathram, Ottanchathiram, Ottanchatram], role: local, district_id: null, market_id: null}
+  - {state: TN, district: Dindigul,   market: Dindigul,     aliases: [Dindigul],   role: local, district_id: null, market_id: null}
+  - {state: TN, district: Dindigul,   market: Vedasandur,   aliases: [Vedasandur, Vedasanthur], role: local, district_id: null, market_id: null}
+  - {state: TN, district: Karur,      market: Karur,        aliases: [Karur],      role: local, district_id: null, market_id: null}
+  - {state: TN, district: Karur,      market: Kulithalai,   aliases: [Kulithalai, Kulithalai(Uzhavar Sandhai)], role: local, district_id: null, market_id: null}
+  - {state: TN, district: Tiruppur,   market: Dharapuram,   aliases: [Dharapuram], role: local, district_id: null, market_id: null}
+  - {state: TN, district: Tiruppur,   market: Palladam,     aliases: [Palladam],   role: local, district_id: null, market_id: null}
+  - {state: TN, district: Trichy,     market: Trichy,       aliases: [Trichy, Tiruchirappalli, Thiruverumbur], role: local, district_id: null, market_id: null}
+  - {state: TN, district: Coimbatore, market: Coimbatore,   aliases: [Coimbatore, "R.S. Puram", RS Puram], role: local, district_id: null, market_id: null}
+  - {state: TN, district: Coimbatore, market: Pollachi,     aliases: [Pollachi],   role: local, district_id: null, market_id: null}
+  - {state: TN, district: Erode,      market: Erode,        aliases: [Erode],      role: local, district_id: null, market_id: null}
+  - {state: TN, district: Perambalur, market: Perambalur,   aliases: [Perambalur], role: local, district_id: null, market_id: null}
+  - {state: TN, district: Namakkal,   market: Namakkal,     aliases: [Namakkal],   role: local, district_id: null, market_id: null}
+
+  # --- Out-of-state onion benchmarks -----------------------------------
+  - {state: MH, district: Nashik,    market: Lasalgaon,  aliases: [Lasalgaon], role: benchmark, commodities: [onion], district_id: null, market_id: null}
+  - {state: MH, district: Nashik,    market: Pimpalgaon, aliases: [Pimpalgaon, Pimpalgaon Baswant], role: benchmark, commodities: [onion], district_id: null, market_id: null}
+  - {state: KK, district: Bangalore, market: Bangalore,  aliases: [Bangalore, Bengaluru, Binny Mill], role: benchmark, commodities: [onion], district_id: null, market_id: null}
+  - {state: KK, district: Dharwad,   market: Hubli,      aliases: [Hubli, Hubli (Amaragol)], role: benchmark, commodities: [onion], district_id: null, market_id: null}

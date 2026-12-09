@@ -1,0 +1,42 @@
+# Field layout. PLACEHOLDER: ~30 plots of ~0.3 acre; 22 red / 8 clay.
+# Replace ids/soils/acres with the real layout. Clay plots are prone to
+# waterlogging/runoff, so only crops whose soil_ok includes 'clay' go there.
+# water_source is recorded for future use; the simulator does not yet model
+# pump capacity / well yield.
+
+water_sources:
+  open_well_1: {type: open_well, pump_hp: 12.5}
+  open_well_2: {type: open_well, pump_hp: 7.5}
+  borewell_1:  {type: borewell,  pump_hp: 5.0}
+
+plots:
+  - {id: P01, acres: 0.3, soil: red, water_source: open_well_1}
+  - {id: P02, acres: 0.3, soil: red, water_source: open_well_1}
+  - {id: P03, acres: 0.3, soil: red, water_source: open_well_1}
+  - {id: P04, acres: 0.3, soil: clay, water_source: open_well_1}
+  - {id: P05, acres: 0.3, soil: red, water_source: open_well_1}
+  - {id: P06, acres: 0.3, soil: red, water_source: open_well_1}
+  - {id: P07, acres: 0.3, soil: red, water_source: open_well_1}
+  - {id: P08, acres: 0.3, soil: red, water_source: open_well_1}
+  - {id: P09, acres: 0.3, soil: clay, water_source: open_well_1}
+  - {id: P10, acres: 0.3, soil: red, water_source: open_well_1}
+  - {id: P11, acres: 0.3, soil: red, water_source: open_well_1}
+  - {id: P12, acres: 0.3, soil: red, water_source: open_well_1}
+  - {id: P13, acres: 0.3, soil: clay, water_source: open_well_1}
+  - {id: P14, acres: 0.3, soil: red, water_source: open_well_1}
+  - {id: P15, acres: 0.3, soil: red, water_source: open_well_2}
+  - {id: P16, acres: 0.3, soil: red, water_source: open_well_2}
+  - {id: P17, acres: 0.3, soil: clay, water_source: open_well_2}
+  - {id: P18, acres: 0.3, soil: red, water_source: open_well_2}
+  - {id: P19, acres: 0.3, soil: red, water_source: open_well_2}
+  - {id: P20, acres: 0.3, soil: red, water_source: open_well_2}
+  - {id: P21, acres: 0.3, soil: clay, water_source: open_well_2}
+  - {id: P22, acres: 0.3, soil: red, water_source: open_well_2}
+  - {id: P23, acres: 0.3, soil: red, water_source: open_well_2}
+  - {id: P24, acres: 0.3, soil: red, water_source: open_well_2}
+  - {id: P25, acres: 0.3, soil: clay, water_source: borewell_1}
+  - {id: P26, acres: 0.3, soil: red, water_source: borewell_1}
+  - {id: P27, acres: 0.3, soil: red, water_source: borewell_1}
+  - {id: P28, acres: 0.3, soil: clay, water_source: borewell_1}
+  - {id: P29, acres: 0.3, soil: red, water_source: borewell_1}
+  - {id: P30, acres: 0.3, soil: clay, water_source: borewell_1}

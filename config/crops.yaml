@@ -1,0 +1,234 @@
+# Crop agronomy & economics for the simulator.
+#
+# !!! EVERY NUMBER BELOW IS A PLACEHOLDER !!!
+# Order-of-magnitude guesses for the TNAU Western Zone (semi-arid,
+# NE-monsoon dominated, red soil). Replace with:
+#   - TNAU Agritech Portal crop production guides & cost-of-cultivation norms
+#     (agritech.tnau.ac.in), and
+#   - your own last-season actuals (seed, labour days x wage, harvest charges).
+# The owner should verify every value before acting on any recommendation.
+#
+# Fields
+#   commodity        key into config/agmarknet_ids.yaml (which mandi series to price against)
+#   variety_filter   optional list of Agmarknet variety labels to keep (case-insensitive
+#                    substring match); empty = all varieties. UNVERIFIED labels.
+#   duration_days    planting -> end of last harvest
+#   harvest_span_days  length of the picking period that ENDS at duration_days
+#                    (0 = single harvest). Harvest price window =
+#                    [plant + duration - span - pad, plant + duration + pad]
+#   planting_months  allowed planting months (1-12)
+#   yield_t_per_acre marketable yield, tonnes/acre, by irrigation method
+#   cost_per_acre    Rs/acre, cash costs by bucket (own land, no rent)
+#   farmgate_discount fraction of mandi modal price realised at farm gate
+#                    (commission, transport, grading losses). Defaults below.
+#   soil_ok          soils the crop tolerates on this farm: red, clay
+#   enabled          include in the optimiser
+#   perennial        multi-year crop; excluded from the sub-annual optimiser
+
+defaults:
+  farmgate_discount: 0.85      # PLACEHOLDER
+  irrigation: flood            # flood | drip   (drip planned later)
+  turnaround_days: 15          # land prep between crops on the same plot  PLACEHOLDER
+  harvest_window_pad_days: 10  # +/- days around the harvest window
+
+crops:
+  small_onion:
+    display_name: "Small onion (aggregatum)"
+    commodity: onion
+    variety_filter: ["small", "sambar"]       # UNVERIFIED Agmarknet variety labels for small onion
+    duration_days: 70
+    harvest_span_days: 0
+    planting_months: [1, 2, 4, 5, 9, 10, 11]
+    yield_t_per_acre: {flood: 8.0, drip: 10.0}
+    cost_per_acre: {seed: 35000, fertiliser: 12000, labour: 20000, irrigation: 5000, harvest: 10000}
+    soil_ok: [red]
+    enabled: true
+
+  tomato:
+    display_name: "Tomato"
+    commodity: tomato
+    duration_days: 110
+    harvest_span_days: 50
+    planting_months: [6, 7, 8, 11, 12, 1]
+    yield_t_per_acre: {flood: 12.0, drip: 18.0}
+    cost_per_acre: {seed: 12000, fertiliser: 15000, labour: 20000, irrigation: 6000, harvest: 15000}
+    soil_ok: [red]
+    enabled: true
+
+  green_chilli:
+    display_name: "Green chilli"
+    commodity: green_chilli
+    duration_days: 150
+    harvest_span_days: 90
+    planting_months: [6, 7, 9, 10, 1, 2]
+    yield_t_per_acre: {flood: 6.0, drip: 8.0}
+    cost_per_acre: {seed: 10000, fertiliser: 14000, labour: 20000, irrigation: 7000, harvest: 18000}
+    soil_ok: [red]
+    enabled: true
+
+  brinjal:
+    display_name: "Brinjal"
+    commodity: brinjal
+    duration_days: 150
+    harvest_span_days: 100
+    planting_months: [6, 7, 8, 11, 12, 1, 2]
+    yield_t_per_acre: {flood: 10.0, drip: 14.0}
+    cost_per_acre: {seed: 6000, fertiliser: 14000, labour: 18000, irrigation: 7000, harvest: 16000}
+    soil_ok: [red, clay]
+    enabled: true
+
+  bhindi:
+    display_name: "Bhindi (okra)"
+    commodity: bhindi
+    duration_days: 90
+    harvest_span_days: 45
+    planting_months: [1, 2, 3, 6, 7, 8, 9]
+    yield_t_per_acre: {flood: 4.0, drip: 5.5}
+    cost_per_acre: {seed: 6000, fertiliser: 10000, labour: 14000, irrigation: 5000, harvest: 14000}
+    soil_ok: [red]
+    enabled: true
+
+  cluster_beans:
+    display_name: "Cluster beans"
+    commodity: cluster_beans
+    duration_days: 90
+    harvest_span_days: 40
+    planting_months: [1, 2, 6, 7, 8]
+    yield_t_per_acre: {flood: 3.0, drip: 4.0}
+    cost_per_acre: {seed: 3000, fertiliser: 7000, labour: 10000, irrigation: 4000, harvest: 10000}
+    soil_ok: [red, clay]
+    enabled: true
+
+  coriander:
+    display_name: "Coriander (leaves)"
+    commodity: coriander_leaves
+    duration_days: 40
+    harvest_span_days: 0
+    planting_months: [1, 2, 3, 6, 7, 8, 9, 10, 11, 12]
+    yield_t_per_acre: {flood: 2.5, drip: 3.0}
+    cost_per_acre: {seed: 6000, fertiliser: 5000, labour: 8000, irrigation: 3000, harvest: 6000}
+    soil_ok: [red]
+    enabled: true
+
+  bitter_gourd:
+    display_name: "Bitter gourd"
+    commodity: bitter_gourd
+    duration_days: 100
+    harvest_span_days: 50
+    planting_months: [1, 2, 6, 7, 9]
+    yield_t_per_acre: {flood: 5.0, drip: 7.0}
+    # labour includes pandal (trellis) erection, amortised
+    cost_per_acre: {seed: 5000, fertiliser: 12000, labour: 28000, irrigation: 5000, harvest: 12000}
+    soil_ok: [red]
+    enabled: true
+
+  ridge_gourd:
+    display_name: "Ridge gourd"
+    commodity: ridge_gourd
+    duration_days: 90
+    harvest_span_days: 40
+    planting_months: [1, 2, 6, 7, 9]
+    yield_t_per_acre: {flood: 5.0, drip: 7.0}
+    cost_per_acre: {seed: 4000, fertiliser: 10000, labour: 22000, irrigation: 5000, harvest: 10000}
+    soil_ok: [red]
+    enabled: true
+
+  snake_gourd:
+    display_name: "Snake gourd"
+    commodity: snake_gourd
+    duration_days: 90
+    harvest_span_days: 40
+    planting_months: [1, 2, 6, 7, 9]
+    yield_t_per_acre: {flood: 6.0, drip: 8.0}
+    cost_per_acre: {seed: 4000, fertiliser: 10000, labour: 22000, irrigation: 5000, harvest: 10000}
+    soil_ok: [red]
+    enabled: true
+
+  watermelon:
+    display_name: "Watermelon"
+    commodity: water_melon
+    duration_days: 80
+    harvest_span_days: 0
+    planting_months: [1, 2, 3]
+    yield_t_per_acre: {flood: 10.0, drip: 14.0}
+    cost_per_acre: {seed: 10000, fertiliser: 12000, labour: 12000, irrigation: 6000, harvest: 8000}
+    soil_ok: [red]
+    enabled: true
+
+  maize:
+    display_name: "Maize (grain)"
+    commodity: maize
+    duration_days: 110
+    harvest_span_days: 0
+    planting_months: [6, 7, 9, 10]
+    yield_t_per_acre: {flood: 2.8, drip: 3.5}
+    cost_per_acre: {seed: 5000, fertiliser: 9000, labour: 8000, irrigation: 4000, harvest: 5000}
+    soil_ok: [red, clay]
+    enabled: true
+
+  groundnut:
+    display_name: "Groundnut (pods)"
+    commodity: groundnut
+    duration_days: 105
+    harvest_span_days: 0
+    planting_months: [6, 7, 12, 1]
+    yield_t_per_acre: {flood: 0.8, drip: 1.1}
+    cost_per_acre: {seed: 12000, fertiliser: 8000, labour: 10000, irrigation: 3000, harvest: 6000}
+    soil_ok: [red]
+    enabled: true
+
+  black_gram:
+    display_name: "Black gram (urad)"
+    commodity: black_gram
+    duration_days: 70
+    harvest_span_days: 0
+    planting_months: [2, 6, 7, 9, 10]
+    yield_t_per_acre: {flood: 0.35, drip: 0.45}
+    cost_per_acre: {seed: 2500, fertiliser: 4000, labour: 5000, irrigation: 2000, harvest: 3500}
+    soil_ok: [red, clay]
+    enabled: true
+
+  green_gram:
+    display_name: "Green gram (moong)"
+    commodity: green_gram
+    duration_days: 70
+    harvest_span_days: 0
+    planting_months: [2, 6, 7, 9, 10]
+    yield_t_per_acre: {flood: 0.35, drip: 0.45}
+    cost_per_acre: {seed: 2500, fertiliser: 4000, labour: 5000, irrigation: 2000, harvest: 3500}
+    soil_ok: [red, clay]
+    enabled: true
+
+  sesame:
+    display_name: "Sesame (gingelly)"
+    commodity: sesamum
+    duration_days: 85
+    harvest_span_days: 0
+    planting_months: [2, 3, 6, 7]
+    yield_t_per_acre: {flood: 0.25, drip: 0.32}
+    cost_per_acre: {seed: 1000, fertiliser: 4000, labour: 6000, irrigation: 2000, harvest: 4000}
+    soil_ok: [red]
+    enabled: true
+
+  marigold:
+    display_name: "Marigold (loose flower)"
+    commodity: marigold_loose
+    duration_days: 90
+    harvest_span_days: 45
+    planting_months: [1, 6, 7, 8, 9, 10]
+    yield_t_per_acre: {flood: 5.0, drip: 7.0}
+    cost_per_acre: {seed: 8000, fertiliser: 10000, labour: 16000, irrigation: 5000, harvest: 14000}
+    soil_ok: [red]
+    enabled: true
+
+  jasmine:
+    display_name: "Jasmine (PERENNIAL - multi-year)"
+    commodity: jasmine
+    duration_days: 365
+    harvest_span_days: 270
+    planting_months: [6, 7, 8, 9, 10, 11]
+    yield_t_per_acre: {flood: 1.5, drip: 2.0}
+    cost_per_acre: {seed: 40000, fertiliser: 20000, labour: 60000, irrigation: 10000, harvest: 60000}
+    soil_ok: [red]
+    enabled: false        # excluded by default: multi-year crop, needs its own NPV model
+    perennial: true

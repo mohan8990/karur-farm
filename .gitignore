@@ -1,0 +1,21 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+*.egg-info/
+.pytest_cache/
+build/
+dist/
+
+# Data: everything under data/ is local and regenerable
+data/*
+!data/.gitkeep
+
+# Generated reports (regenerate with `make analyze`)
+reports/*
+!reports/.gitkeep
+
+# Live dropdown dump written by `farm ingest --list-ids`
+config/agmarknet_ids.live.yaml
+
+.DS_Store

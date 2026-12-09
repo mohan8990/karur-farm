@@ -1,0 +1,5 @@
+date,state_name,district_name,market_name,commodity_name,variety,min_price,max_price,modal_price,arrival_quantity
+2023-11-01,Tamil Nadu,Dindigul,Oddanchatram,Onion,Small,3000,3800,3400,55.5
+2023-11-02,Tamil Nadu,Dindigul,Oddanchatram,Onion,Small,3100,3900,3500,
+2023-11-02,Maharashtra,Nashik,Lasalgaon,Onion,Red,1800,2600,2300,1200
+2023-11-03,Tamil Nadu,Karur,Karur,Green Chilli,Local,2500,3500,3000,4.2
