@@ -24,6 +24,7 @@ standalone commands (``farm seasonality`` ...) call the same ``step_*`` function
 from __future__ import annotations
 
 import json
+import threading
 import time
 import traceback
 from dataclasses import asdict, dataclass, field
@@ -149,7 +150,9 @@ def step_backtest(paths: Paths, data=None, cfg=None, log: Log = lambda m: None,
     """Rolling-origin backtest of every forecast model + automatic model selection.
 
     ``use_weather`` (default: config/forecast.yaml ``forecast.use_weather``) picks the
-    feature set used for selection; the other set is scored too for the comparison."""
+    feature set used for selection; the other set is scored too for the comparison.
+    Without ``cfg`` the selection rule (margin, min_origins, horizons) comes from
+    config/forecast.yaml."""
     from dataclasses import replace as dc_replace
 
     from farm.config import load_forecast_settings
@@ -158,9 +161,10 @@ def step_backtest(paths: Paths, data=None, cfg=None, log: Log = lambda m: None,
     from farm.forecast.series import build_panel
     data = data or load_prices(paths)
     panel, bench = build_panel(paths, data)
-    cfg = cfg or BacktestConfig()
+    fs = load_forecast_settings(paths)
+    cfg = cfg or BacktestConfig(margin=fs.margin, min_origins=fs.min_origins, horizons=fs.horizons)
     if use_weather is None:
-        use_weather = load_forecast_settings(paths).use_weather if cfg.use_weather else False
+        use_weather = fs.use_weather if cfg.use_weather else False
     cfg = dc_replace(cfg, use_weather=use_weather)
     wx = load_weather_inputs(paths)
     res = run_backtest(panel, bench, cfg, log=log, weather=wx)
@@ -252,9 +256,11 @@ def step_report(paths: Paths, data=None) -> dict:
 
 
 def step_ingest(paths: Paths, opts: RefreshOptions, log: Log,
-                confirm: Callable[[dict], bool] | None = None, client=None) -> dict:
+                confirm: Callable[[dict], bool] | None = None, client=None,
+                stop: threading.Event | None = None) -> dict:
     """Incremental CEDA ingest for a profile. ``confirm(plan_summary)`` is asked before a
-    ``full`` profile starts; returning False skips the step."""
+    ``full`` profile starts; returning False skips the step. Setting ``stop`` (another
+    thread, e.g. the web UI's Cancel) interrupts the fetch cleanly."""
     from farm.ingest import ceda as C
     today = date.today()
     end = opts.ingest_end or today
@@ -277,8 +283,14 @@ def step_ingest(paths: Paths, opts: RefreshOptions, log: Log,
         return {"status": "skipped", "reason": "not confirmed", "plan": plan}
     if n and client is None:
         C.preflight(cc.base_url)
-    summary = C.run_ingest(paths, opts.ingest_start, end, client=client, progress=None,
-                           show_progress=opts.show_progress, **kw)
+    try:
+        summary = C.run_ingest(paths, opts.ingest_start, end, client=client, progress=None,
+                               show_progress=opts.show_progress, stop=stop, **kw)
+    except KeyboardInterrupt:
+        if stop is not None and stop.is_set():
+            raise RuntimeError("cancelled by user; every finished request is cached - "
+                               "re-run to resume") from None
+        raise
     stats = summary.get("stats", {})
     log(f"fetched {stats.get('fetched', 0):,}, cached {stats.get('cached', 0):,}, "
         f"failed {stats.get('failed', 0):,}, rows {stats.get('rows', 0):,}")
@@ -369,11 +381,13 @@ def _jsonable(d: dict) -> dict:
 
 def run_refresh(paths: Paths, opts: RefreshOptions, log: Log = print,
                 confirm: Callable[[dict], bool] | None = None, client=None,
-                weather_client=None) -> dict:
+                weather_client=None, stop: threading.Event | None = None) -> dict:
     """Run every step, write reports/refresh_status.json and return it.
 
     A failed ingest (e.g. no network) is recorded as a warning and the model is rebuilt
     from the data already on disk; a failure in any later step stops the run.
+    ``stop`` (optional): when set from another thread, the CEDA fetch is interrupted and
+    the run stops before the next step (the status file records "cancelled by user").
     """
     t0 = time.monotonic()
     status: dict = {"started_at": _now(), "finished_at": None, "seconds": None, "ok": False,
@@ -386,6 +400,8 @@ def run_refresh(paths: Paths, opts: RefreshOptions, log: Log = print,
         log(f"==== [{i}/{len(STEPS)}] {name} ====")
 
     def run(i: int, name: str, fn: Callable[[], dict], fatal: bool = True) -> dict | None:
+        if stop is not None and stop.is_set():
+            raise _Stop("cancelled by user")
         banner(i, name)
         rec = {"step": name, "status": "running", "started_at": _now()}
         s0 = time.monotonic()
@@ -414,7 +430,7 @@ def run_refresh(paths: Paths, opts: RefreshOptions, log: Log = print,
                                     "started_at": _now(), "finished_at": _now(), "seconds": 0.0})
             log("     ingest: skipped (--skip-ingest)")
         else:
-            r = run(1, "ingest", lambda: step_ingest(paths, opts, log, confirm, client), fatal=False)
+            r = run(1, "ingest", lambda: step_ingest(paths, opts, log, confirm, client, stop), fatal=False)
             rec = status["steps"][-1]
             if rec["status"] == "error":
                 warn.append(f"ingest failed ({rec['error']}); modelled the data already on disk")
@@ -426,7 +442,7 @@ def run_refresh(paths: Paths, opts: RefreshOptions, log: Log = print,
                     warn.append(f"ingest: {st['failed']} request(s) failed; re-run `farm refresh` to retry")
                 if r.get("capped_chunks"):
                     warn.append(f"ingest: {r['capped_chunks']} chunk(s) hit the 500-row cap and were split")
-            if opts.weather:
+            if opts.weather and not (stop is not None and stop.is_set()):
                 try:
                     wr = step_weather(paths, opts, log, weather_client)
                 except Exception as exc:  # noqa: BLE001 - weather is optional

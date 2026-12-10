@@ -71,15 +71,27 @@ def load_yaml(path: Path) -> Any:
 
 @dataclass(frozen=True)
 class ForecastSettings:
-    """config/forecast.yaml (``forecast:`` block); defaults when the file is absent."""
+    """config/forecast.yaml (``forecast:`` block); defaults when the file or a key is absent.
+
+    ``margin``, ``min_origins`` and ``horizons`` are the backtest's selection rule (the CLI
+    flags ``farm backtest --margin/--min-origins`` override them for one run)."""
 
     use_weather: bool = True
+    margin: float = 0.05
+    min_origins: int = 24
+    horizons: tuple = tuple(range(1, 10))
 
 
 def load_forecast_settings(paths: "Paths") -> ForecastSettings:
     p = paths.config / "forecast.yaml"
     raw = (load_yaml(p) or {}).get("forecast", {}) if p.exists() else {}
-    return ForecastSettings(use_weather=bool(raw.get("use_weather", True)))
+    raw = raw or {}
+    hz = raw.get("horizons")
+    return ForecastSettings(
+        use_weather=bool(raw.get("use_weather", True)),
+        margin=float(raw.get("margin", 0.05)),
+        min_origins=int(raw.get("min_origins", 24)),
+        horizons=tuple(sorted({int(h) for h in hz})) if hz else tuple(range(1, 10)))
 
 
 #: Allowed values for the enumerated crop fields (see config/crops.yaml header).

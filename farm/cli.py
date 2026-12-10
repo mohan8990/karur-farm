@@ -320,8 +320,11 @@ def simulate(
 
 @app.command()
 def backtest(
-    margin: float = typer.Option(0.05, help="learned model must beat seasonal-naive pinball loss by this"),
-    min_origins: int = typer.Option(24, help="... over at least this many backtest origin months"),
+    margin: Optional[float] = typer.Option(
+        None, help="learned model must beat seasonal-naive pinball loss by this "
+                   "(default: config/forecast.yaml, 0.05)"),
+    min_origins: Optional[int] = typer.Option(
+        None, help="... over at least this many backtest origin months (default: config/forecast.yaml, 24)"),
     max_train_rows: int = typer.Option(60_000, help="cap on pooled GBM training rows per fold"),
     max_folds: Optional[int] = typer.Option(None, help="only the most recent N folds"),
     no_weather: bool = typer.Option(False, "--no-weather",
@@ -333,12 +336,16 @@ def backtest(
     """Rolling-origin backtest of climatology / seasonal-naive / GBM / ridge forecasts and
     automatic model selection -> reports/forecast_backtest.{parquet,md}, forecast_selection.json,
     forecast_weather_comparison.parquet."""
+    from farm.config import load_forecast_settings
     from farm.forecast.backtest import BacktestConfig, headline, verdict, weather_headline
     from farm.pipeline import commodity_categories, step_backtest
     paths = get_paths()
     data = load_prices(paths)
     _banner_if_synthetic(data.sources)
-    out = step_backtest(paths, data, BacktestConfig(margin=margin, min_origins=min_origins,
+    fs = load_forecast_settings(paths)
+    out = step_backtest(paths, data, BacktestConfig(margin=fs.margin if margin is None else margin,
+                                                    min_origins=fs.min_origins if min_origins is None
+                                                    else min_origins, horizons=fs.horizons,
                                                     max_train_rows=max_train_rows, max_folds=max_folds,
                                                     compare_weather=compare),
                         log=lambda m: console.print(m, markup=False),
@@ -575,9 +582,28 @@ def status(as_json: bool = typer.Option(False, "--json", help="print the raw JSO
 
 
 @app.command()
+def serve(port: int = typer.Option(8787, help="port for the web app"),
+          host: str = typer.Option("127.0.0.1", help="interface to listen on (0.0.0.0 = your LAN too; "
+                                                     "there is no login, so only on a trusted network)"),
+          no_browser: bool = typer.Option(False, "--no-browser", help="do not open a browser")) -> None:
+    """Launch the web app (FastAPI + the built React UI) at http://localhost:8787
+    (needs `uv sync --extra web`)."""
+    try:
+        import fastapi  # noqa: F401
+        import multipart  # noqa: F401  (python-multipart, for uploads)
+        import uvicorn  # noqa: F401
+    except ImportError:
+        console.print("The web app needs the optional `web` extra: `uv sync --extra web` "
+                      "(or `pip install -e '.[web]'`).", style="red")
+        raise typer.Exit(code=1)
+    from farm.web.app import serve as _serve
+    _serve(host=host, port=port, open_browser=not no_browser)
+
+
+@app.command()
 def ui(port: int = typer.Option(8501, help="port for the local web UI"),
        headless: bool = typer.Option(False, help="do not open a browser")) -> None:
-    """Launch the local Streamlit UI (needs `uv sync --extra ui`)."""
+    """LEGACY Streamlit UI (needs `uv sync --extra ui`); `farm serve` is the primary web app."""
     import subprocess
     import sys
     try:

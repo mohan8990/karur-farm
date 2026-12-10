@@ -5,3 +5,11 @@ forecast:
   # learned models' inputs. `farm backtest --no-weather` overrides this for one run.
   # The backtest always also scores the other setting so the report can compare them.
   use_weather: true
+  # Selection rule: a learned model (GBM / ridge) is used for a crop x horizon only if its
+  # pinball loss beats seasonal-naive by at least `margin` (0.05 = 5%) ...
+  margin: 0.05
+  # ... over at least this many backtest origin months. `farm backtest --margin/--min-origins`
+  # override these for one run.
+  min_origins: 24
+  # Months ahead that the backtest scores (subset of 1-9). Horizons left out use climatology.
+  horizons: [1, 2, 3, 4, 5, 6, 7, 8, 9]

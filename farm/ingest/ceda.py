@@ -726,6 +726,7 @@ def run_ingest(
     fetch_scope: Callable[[CedaRequest], bool] | None = None,
     policy: CachePolicy | None = None,
     show_progress: bool = False,
+    stop: threading.Event | None = None,
 ) -> dict:
     """Plan -> fetch (cached, concurrent) -> normalise (serial) -> Parquet. Returns a summary.
 
@@ -736,6 +737,8 @@ def run_ingest(
     ``<commodity>.parquet`` is rewritten from every cached chunk of the plan.
     ``rate`` (requests/second, global) and ``workers`` govern live fetching; ``sleep_s``
     is the deprecated spacing (rate = 1/sleep_s) and is ignored when ``rate`` is given.
+    ``stop`` (optional) is the interrupt flag: setting it from another thread (the web UI's
+    Cancel button) stops the workers like Ctrl-C does - the cache stays consistent.
     """
     cc = load_ceda_config(paths.config / "ceda_ids.yaml")
     if specs is None:
@@ -769,7 +772,7 @@ def run_ingest(
             out(f"  ... {len(scoped) - 8} more")
         return summary
 
-    stop = threading.Event()
+    stop = stop if stop is not None else threading.Event()
     if client is None and not parse_only and n_live:
         client = CedaClient(rate=rate_v, stop=stop)
     elif isinstance(client, CedaClient) and client.stop is None:
