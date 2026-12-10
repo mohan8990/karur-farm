@@ -12,6 +12,20 @@ Model (log price, per commodity, shared across markets):
     + occasional upward spikes that decay (supply shocks)
     + per-market level offset and iid noise
 Arrivals move inversely to the seasonal/cycle component.
+
+SYNTHETIC WEATHER (``generate_weather``): daily rain / tmax / tmin / ET0 for every point in
+config/weather_points.yaml from 1990, with a seasonal rain climatology (NE monsoon
+Oct-Dec main season and SW monsoon Jun-Sep secondary for the Tamil Nadu points; SW
+monsoon for Nashik), year-to-year season factors shared by the Tamil Nadu points and an
+occasional FAILED NE monsoon (~25% of years at ~30-50% of normal).
+
+INVENTED COUPLING: for VEGETABLE commodities, the NE monsoon of year Y moves prices in
+Feb-Apr of Y+1 (2-4 months after the season ends): a log-price bump centred on 15 March
+of size ``0.6 * (1 - ratio)`` clipped to [-0.25, 0.7], where ``ratio`` = farm-point
+Oct-Dec rain / its synthetic normal. A failed monsoon (ratio ~0.3) gives about +0.4
+(+50%); a wet one a mild dip. This link is made up so the weather features have
+something to find in the backtest; it is NOT an estimate of how real prices respond to
+rain.
 """
 
 from __future__ import annotations
@@ -101,6 +115,102 @@ DEFAULT_PARAMS = SynthParams(2000, 6, 0.25)
 SOURCE = "synthetic"
 INFLATION = 0.04
 
+#: monthly mean rain (mm) of the synthetic climatology (made up, order of magnitude only)
+RAIN_CLIM_TN = [10, 8, 12, 45, 70, 35, 40, 60, 100, 170, 140, 50]
+RAIN_CLIM_NASHIK = [2, 1, 2, 3, 15, 150, 230, 190, 160, 60, 15, 5]
+NE_FAIL_PROB = 0.25
+#: vegetable price response to the NE monsoon (INVENTED, see module docstring)
+COUPLING_SLOPE = 0.6
+COUPLING_CLIP = (-0.25, 0.7)
+COUPLING_PEAK = (3, 15)          # month, day of year Y+1
+COUPLING_SD_DAYS = 30.0
+
+
+def _season_factors(years: list[int], rng: np.random.Generator) -> dict[str, dict[int, float]]:
+    ne, sw = {}, {}
+    for y in years:
+        ne[y] = (rng.uniform(0.3, 0.5) if rng.random() < NE_FAIL_PROB
+                 else float(np.exp(rng.normal(0.05, 0.28))))
+        sw[y] = rng.uniform(0.5, 0.7) if rng.random() < 0.1 else float(np.exp(rng.normal(0, 0.22)))
+    return {"ne": ne, "sw": sw}
+
+
+def _point_weather(dates: pd.DatetimeIndex, clim: list[float], ne: dict, sw: dict,
+                   rng: np.random.Generator, tmax_mean: float, tmax_amp: float, peak_doy: int,
+                   jitter: float = 0.12) -> pd.DataFrame:
+    n = len(dates)
+    mo = dates.month.to_numpy()
+    yr = dates.year.to_numpy()
+    mean_mm = np.array(clim, dtype=float)[mo - 1] / dates.days_in_month.to_numpy()
+    fac = np.ones(n)
+    pj = {y: float(np.exp(rng.normal(0, jitter))) for y in np.unique(yr)}
+    for i, (m, y) in enumerate(zip(mo, yr)):
+        if m in (10, 11, 12):
+            fac[i] = ne[y] * pj[y]
+        elif m in (6, 7, 8, 9):
+            fac[i] = sw[y] * pj[y]
+    wet_amount = 14.0
+    p_wet = np.clip(mean_mm * fac / wet_amount, 0, 0.75)
+    wet = rng.random(n) < p_wet
+    amt = rng.exponential(np.maximum(mean_mm * fac / np.maximum(p_wet, 1e-6), 0.1))
+    rain = np.where(wet, amt, 0.0)
+    doy = dates.day_of_year.to_numpy()
+    seas = np.cos(2 * np.pi * (doy - peak_doy) / 365.25)
+    dry = np.array([1.0 if (m in (10, 11, 12, 1, 2) and ne.get(y if m >= 10 else y - 1, 1) < 0.6) else 0.0
+                    for m, y in zip(mo, yr)])
+    tmax = tmax_mean + tmax_amp * seas + 1.0 * dry - 1.5 * wet + rng.normal(0, 1.1, n)
+    tmin = tmax - 9.0 + rng.normal(0, 1.0, n)
+    et0 = np.clip(4.6 + 1.4 * seas + 0.4 * dry - 1.6 * wet + rng.normal(0, 0.5, n), 0.8, None)
+    return pd.DataFrame({"date": dates, "rain_mm": np.round(rain, 1), "tmax": np.round(tmax, 1),
+                         "tmin": np.round(tmin, 1), "et0": np.round(et0, 2)})
+
+
+def generate_weather(paths: Paths, end: date, seed: int = 42,
+                     start: date = date(1990, 1, 1)) -> dict:
+    """SYNTHETIC daily weather for every point -> data/parquet/synthetic/weather/.
+
+    Returns {"ne_ratio": {year: farm Oct-Dec rain / synthetic normal}, "monthly": frame}.
+    """
+    from farm.ingest import weather as W
+    rng = np.random.default_rng(seed + 7919)
+    wc = W.load_weather_config(paths.config / "weather_points.yaml")
+    dates = pd.date_range(start, end, freq="D")
+    years = list(range(start.year, end.year + 1))
+    tn = _season_factors(years, rng)
+    nk = _season_factors(years, rng)
+    daily = {}
+    for p in wc.points:
+        if p.key == wc.benchmark_onion:
+            daily[p.key] = _point_weather(dates, RAIN_CLIM_NASHIK, nk["ne"], nk["sw"], rng,
+                                          tmax_mean=31.0, tmax_amp=4.5, peak_doy=125)
+        else:
+            daily[p.key] = _point_weather(dates, RAIN_CLIM_TN, tn["ne"], tn["sw"], rng,
+                                          tmax_mean=32.5, tmax_amp=3.5, peak_doy=120,
+                                          jitter=0.04 if p.key == wc.fallback else 0.12)
+    monthly = W.write_weather(paths, daily, synthetic=True, source=SOURCE)
+    (W.weather_dir(paths, True) / "_THIS_DATA_IS_SYNTHETIC.txt").write_text(
+        "Generated by `farm dev-synth`. Not real weather. Includes an occasional failed NE "
+        "monsoon; vegetable prices are coupled to it by an INVENTED rule (see farm/ingest/synth.py).\n")
+    f = monthly[(monthly["point"] == wc.fallback) & monthly["month"].dt.month.isin([10, 11, 12])]
+    ratio = {}
+    for y, g in f.groupby(f["month"].dt.year):
+        if len(g) == 3 and g["complete"].all():
+            ratio[int(y)] = float(g["rain_mm"].sum() / g["rain_normal"].sum())
+    return {"ne_ratio": ratio, "monthly": monthly}
+
+
+def coupling_bump(dates: pd.DatetimeIndex, ne_ratio: dict[int, float]) -> np.ndarray:
+    """INVENTED log-price bump for vegetables after the NE monsoon (see docstring)."""
+    out = np.zeros(len(dates))
+    for y, r in ne_ratio.items():
+        mag = float(np.clip(COUPLING_SLOPE * (1.0 - r), *COUPLING_CLIP))
+        if mag == 0:
+            continue
+        peak = pd.Timestamp(y + 1, *COUPLING_PEAK)
+        d = (dates - peak).days.to_numpy()
+        out += mag * np.exp(-0.5 * (d / COUPLING_SD_DAYS) ** 2)
+    return out
+
 
 def _commodity_series(
     p: SynthParams, dates: pd.DatetimeIndex, rng: np.random.Generator
@@ -138,7 +248,8 @@ def generate(
     end: date | None = None,
     seed: int = 42,
 ) -> dict[str, int]:
-    """Write SYNTHETIC Parquet files to data/parquet/synthetic/. Returns row counts."""
+    """Write SYNTHETIC Parquet files to data/parquet/synthetic/ (prices) and
+    data/parquet/synthetic/weather/ (weather). Returns price row counts per commodity."""
     rng = np.random.default_rng(seed)
     crops = load_crops(paths.config / "crops.yaml")
     markets = load_markets(paths.config / "markets.yaml")
@@ -146,6 +257,10 @@ def generate(
     start = date(end.year - years + 1, 1, 1)
     dates = pd.date_range(start, end, freq="D")
     dates = dates[dates.day_of_week != 6]  # mandis mostly closed Sundays
+    wx = generate_weather(paths, end=end, seed=seed)
+    veg = {c.commodity for c in crops.crops.values()
+           if c.category == "vegetable" and c.commodity and c.price_source == "agmarknet"}
+    bump = coupling_bump(dates, wx["ne_ratio"])
 
     variety_for: dict[str, str] = {}
     commodities: list[str] = []
@@ -170,6 +285,8 @@ def generate(
     for ckey in commodities:
         p = PARAMS.get(ckey, DEFAULT_PARAMS)
         logp, driver = _commodity_series(p, dates, rng)
+        if ckey in veg:
+            logp = logp + bump          # INVENTED weather coupling (vegetables only)
         local = [m for m in markets if m.role == "local" and (m.commodities is None or ckey in m.commodities)]
         bench = [m for m in markets if m.role == "benchmark" and m.commodities and ckey in m.commodities]
         # 3-5 local markets per commodity keeps ~45 commodities x 10 years fast

@@ -1,6 +1,6 @@
 """Karur farm - local Streamlit UI.  Run with `farm ui` (or `streamlit run farm/ui/app.py`).
 
-Pages: Overview, Crop catalog, Prices, Harvest window, Forecast, Planting calendar, Plots.
+Pages: Overview, Crop catalog, Prices, Harvest window, Forecast, Weather, Planting calendar, Plots.
 Data helpers live in farm/ui/helpers.py (tested without Streamlit).
 """
 
@@ -44,6 +44,27 @@ def _config(_mt: tuple):
 def _season_idx(_mt: float) -> pd.DataFrame:
     p = PATHS.reports / "seasonality_index.csv"
     return pd.read_csv(p) if p.exists() else pd.DataFrame()
+
+
+@st.cache_data(ttl=3 * 3600, show_spinner="Fetching the 16-day forecast from Open-Meteo...")
+def _forecast(lat: float, lon: float, _bucket: int):
+    from farm.ingest import weather as W
+    return W.fetch_forecast(PATHS, lat, lon, max_age_hours=3.0)
+
+
+@st.cache_data
+def _weather_history(_mt: tuple):
+    from farm.ingest import weather as W
+    monthly, src = W.load_monthly(PATHS)
+    wc = W.load_weather_config(PATHS.config / "weather_points.yaml")
+    daily, _ = W.load_daily(PATHS, wc.fallback)
+    return monthly, daily, src, wc.fallback
+
+
+def weather_history():
+    from farm.ingest.weather import weather_dir
+    return _weather_history((_mtime(weather_dir(PATHS) / "monthly.parquet"),
+                             _mtime(weather_dir(PATHS, True) / "monthly.parquet")))
 
 
 def prices():
@@ -112,6 +133,9 @@ def page_overview() -> None:
     st.title("Karur farm - overview")
     ds = data_status(PATHS)
     synthetic_banner(ds)
+    monthly, daily, wsrc, pt = weather_history()
+    st.markdown("**Rain:** " + U.season_line(U.season_anomaly(daily, monthly, pt), wsrc)
+                + " Details on the Weather page.")
 
     st.subheader("Refresh")
     st.caption("Same code as `farm refresh`. The quick ingest needs network access to "
@@ -507,6 +531,84 @@ def page_forecast() -> None:
         st.markdown(f"**Verdict ({commodity}):** {verdict(ch)}")
 
 
+def page_weather() -> None:
+    import time as _time
+    st.title("Weather at the farm")
+    from farm.ingest import weather as W
+    wc = W.load_weather_config(PATHS.config / "weather_points.yaml")
+    farm = wc.by_key[wc.fallback]
+    st.caption(f"Point {farm.lat:.4f} N, {farm.lon:.4f} E. Forecast: Open-Meteo (best-match models), "
+               "fetched when the page opens and cached for 3 hours. History: ERA5 reanalysis via the "
+               "Open-Meteo archive (`farm ingest`), ~25 km grid, ~5 days behind.")
+    fc, meta = _forecast(farm.lat, farm.lon, int(_time.time() // (3 * 3600)))
+    if fc.empty:
+        st.warning("No forecast available: Open-Meteo could not be reached and nothing is cached "
+                   f"({meta.get('error')}). The page works offline once a forecast has been fetched.")
+    else:
+        if meta.get("stale"):
+            st.warning(f"Offline: showing the cached forecast from {meta['fetched_at']} ({meta.get('error')}).")
+        else:
+            st.caption(f"Forecast fetched {meta['fetched_at']}" + (" (cached)" if meta.get("from_cache") else ""))
+        fig = go.Figure()
+        fig.add_trace(go.Bar(x=fc["date"], y=fc["rain_mm"], name="rain (mm)", marker_color="#257de0",
+                             customdata=fc[["rain_prob"]].to_numpy(),
+                             hovertemplate="%{x|%d %b}: %{y:.1f} mm (prob %{customdata[0]:.0f}%)"))
+        fig.add_trace(go.Scatter(x=fc["date"], y=fc["et0"], name="ET0 (mm/day)", mode="lines+markers",
+                                 line=dict(color="#2e7d32", dash="dot")))
+        fig.add_trace(go.Scatter(x=fc["date"], y=fc["tmax"], name="tmax (deg C)", yaxis="y2",
+                                 line=dict(color="#c62828")))
+        fig.add_trace(go.Scatter(x=fc["date"], y=fc["tmin"], name="tmin (deg C)", yaxis="y2",
+                                 line=dict(color="#ef9a9a")))
+        fig.add_hline(y=U.ADVISORY_RULES["heat_tmax"], yref="y2", line_dash="dash", line_color="#c62828",
+                      annotation_text=f"{U.ADVISORY_RULES['heat_tmax']:.0f} deg C")
+        fig.update_layout(title="Next 16 days", height=420, hovermode="x unified",
+                          yaxis=dict(title="mm"), yaxis2=dict(title="deg C", overlaying="y", side="right"),
+                          margin=dict(l=10, r=10, t=40, b=10), legend=dict(orientation="h"))
+        st.plotly_chart(fig, width="stretch")
+        st.subheader("Field advisory (simple rules)")
+        st.caption("Rules of thumb from the forecast, not agronomic advice: >= 20 mm in 3 days -> hold "
+                   "sowing/spraying; >= 5 dry days with ET0 > 5 mm/day -> irrigation; tmax >= 38 deg C -> "
+                   "heat stress at flowering; wind >= 25 km/h -> spray drift. Thresholds: "
+                   "farm/ui/helpers.py ADVISORY_RULES.")
+        for a in U.field_advisory(fc):
+            (st.warning if a["level"] == "warning" else st.info)(a["message"])
+        with st.expander("Forecast table"):
+            st.dataframe(fc.assign(date=fc["date"].dt.strftime("%a %d %b")), hide_index=True, width="stretch")
+
+    st.subheader("Last 90 days: rain vs normal")
+    monthly, daily, wsrc, pt = weather_history()
+    if wsrc == "synthetic":
+        st.error("SYNTHETIC weather history (`farm dev-synth`) - run `farm ingest` for the real ERA5 record.")
+    rv = U.rain_vs_normal(daily, monthly, pt)
+    if rv.empty:
+        st.info("No weather history on disk: run `farm ingest` (Open-Meteo archive) or `farm dev-synth`.")
+        return
+    st.markdown(U.season_line(U.season_anomaly(daily, monthly, pt), wsrc))
+    tot, nrm = rv["rain_mm"].sum(), rv["normal_mm"].sum()
+    c = st.columns(3)
+    c[0].metric("Rain, last 90 days", f"{tot:.0f} mm")
+    c[1].metric("Normal (1991-2020)", f"{nrm:.0f} mm")
+    c[2].metric("Deficit / surplus", f"{tot - nrm:+.0f} mm", f"{(tot / nrm - 1) if nrm else 0:+.0%}")
+    hf = go.Figure()
+    hf.add_trace(go.Bar(x=rv["date"], y=rv["rain_mm"], name="daily rain", marker_color="#90caf9"))
+    hf.add_trace(go.Scatter(x=rv["date"], y=rv["cum_rain"], name="cumulative rain", yaxis="y2",
+                            line=dict(color="#257de0", width=2)))
+    hf.add_trace(go.Scatter(x=rv["date"], y=rv["cum_normal"], name="cumulative normal", yaxis="y2",
+                            line=dict(color="#191919", dash="dash")))
+    hf.update_layout(title=f"{rv['date'].min():%d %b %Y} - {rv['date'].max():%d %b %Y} (last day with data)",
+                     height=380, hovermode="x unified", yaxis=dict(title="mm/day"),
+                     yaxis2=dict(title="cumulative mm", overlaying="y", side="right"),
+                     margin=dict(l=10, r=10, t=40, b=10), legend=dict(orientation="h"))
+    st.plotly_chart(hf, width="stretch")
+    m = monthly[(monthly["point"] == pt)].sort_values("month").tail(24)
+    if len(m):
+        mf = px.bar(m, x="month", y="rain_anom", color=np.where(m["rain_anom"] >= 0, "above", "below"),
+                    color_discrete_map={"above": "#257de0", "below": "#c62828"},
+                    title="Monthly rain anomaly, last 24 months: log((rain+1)/(normal+1)); 0 = normal")
+        mf.update_layout(height=300, margin=dict(l=10, r=10, t=40, b=10), legend_title_text="")
+        st.plotly_chart(mf, width="stretch")
+
+
 def page_calendar() -> None:
     st.title("Planting calendar")
     data = prices()
@@ -626,7 +728,8 @@ def page_plots() -> None:
 
 
 PAGES = {"Overview": page_overview, "Crop catalog": page_catalog, "Prices": page_prices,
-         "Harvest window": page_harvest, "Forecast": page_forecast, "Planting calendar": page_calendar,
+         "Harvest window": page_harvest, "Forecast": page_forecast, "Weather": page_weather,
+         "Planting calendar": page_calendar,
          "Plots": page_plots}
 choice = st.sidebar.radio("Page", list(PAGES))
 PAGES[choice]()

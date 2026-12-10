@@ -297,6 +297,13 @@ def forecast_section(paths: Paths) -> list[str]:
             rows.append({"commodity": c, **{f"h{h}": v["model"].replace("_quantile", "").replace("seasonal_naive", "s-naive")
                                             for h, v in sorted(ch.items(), key=lambda kv: int(kv[0]))},
                          "verdict": verdict(ch)})
+        wx = sel.get("weather") or {}
+        if wx:
+            out.append(f"Weather features ({'used' if wx.get('features_used_for_selection') else 'NOT used'} for "
+                       f"model selection; weather data: **{wx.get('source')}**). {wx.get('verdict', '')}"
+                       + (" The synthetic weather->price link is INVENTED (farm/ingest/synth.py)."
+                          if wx.get("source") == "synthetic" else "")
+                       + " Side-by-side table: `reports/forecast_backtest.md` (Weather features).\n")
         out.append("\n<details><summary>Chosen model per commodity and horizon (months)</summary>\n\n")
         out.append(md_table(pd.DataFrame(rows)))
         out.append("\n</details>\n")

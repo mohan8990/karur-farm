@@ -69,6 +69,19 @@ def load_yaml(path: Path) -> Any:
         return yaml.safe_load(fh)
 
 
+@dataclass(frozen=True)
+class ForecastSettings:
+    """config/forecast.yaml (``forecast:`` block); defaults when the file is absent."""
+
+    use_weather: bool = True
+
+
+def load_forecast_settings(paths: "Paths") -> ForecastSettings:
+    p = paths.config / "forecast.yaml"
+    raw = (load_yaml(p) or {}).get("forecast", {}) if p.exists() else {}
+    return ForecastSettings(use_weather=bool(raw.get("use_weather", True)))
+
+
 #: Allowed values for the enumerated crop fields (see config/crops.yaml header).
 CATEGORIES = ("vegetable", "field", "pulse", "oilseed", "flower", "fruit", "plantation",
               "spice", "medicinal", "fodder", "commercial")

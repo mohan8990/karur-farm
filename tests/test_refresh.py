@@ -113,8 +113,15 @@ def test_refresh_ingest_failure_is_a_warning_not_a_crash(tmp_path, monkeypatch):
     def unreachable(url, timeout=10.0, session=None):
         raise C.CedaUnreachable(f"cannot reach {url}")
     monkeypatch.setattr(C, "preflight", unreachable)
+    from farm.ingest import weather as W
+
+    def wx_unreachable(url=W.ARCHIVE_URL, timeout=10.0, session=None):
+        raise W.WeatherUnreachable(f"cannot reach {url}")
+    monkeypatch.setattr(W, "preflight", wx_unreachable)
     st = run_refresh(paths, RefreshOptions(profile="quick", ingest_start=date(2025, 1, 1),
                                            sim=SimOptions(start=date(2027, 1, 1), restarts=1, draws=200)),
                      log=lambda m: None)
     assert st["ok"] and st["steps"][0]["status"] == "error"
     assert any("ingest failed" in w for w in st["warnings"])
+    assert st["weather_ingest"]["status"] == "error"                   # weather is optional too
+    assert any("weather ingest failed" in w for w in st["warnings"])

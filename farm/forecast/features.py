@@ -28,7 +28,30 @@ bench_spread        lp_Nashik[t] - lp0 (onion only; NaN otherwise)
 bench_chg3          lp_Nashik[t] - lp_Nashik[t-3]
 h                   horizon in months
 commodity, scope_kind  categorical (pooled training across series)
+---- weather (WEATHER_FEATURES; off with forecast.use_weather: false / --no-weather) ----
+rain_anom_1         rain anomaly of the origin month at the series' weather point:
+                    log((rain + 1) / (normal + 1)), normal = 1991-2020 mean of that
+                    calendar month (farm/ingest/weather.py)
+rain_anom_3         same, pooled over months t-2..t: log((sum rain + 1) / (sum normal + 1))
+ne_anom_last        pooled anomaly of the most recent COMPLETED NE monsoon (Oct-Dec):
+                    Oct-Dec of year(t) if t is December, else of year(t) - 1
+swm_anom_last       pooled anomaly of the most recent COMPLETED SW monsoon (Jun-Sep):
+                    Jun-Sep of year(t) if month(t) >= 9, else of year(t) - 1
+tmax_anom_1         mean daily max temperature of month t minus its normal (deg C)
+et0_anom_3          log((sum ET0 t-2..t + 1) / (sum normal + 1))
+bench_rain_anom_3   rain_anom_3 at Nashik (onion only; NaN otherwise)
+outlook_cat         IMD seasonal outlook AS ISSUED (config/outlook.yaml): the latest
+                    outlook issued on or before the last day of month t for a season
+                    that has not ended by then; below = -1, normal = 0, above = +1
+                    (ordinal); NaN when none is on file (farm/forecast/outlook.py)
 ==================  ==============================================================
+
+Weather point of a series: ``district:<name>`` -> the point listing that district in
+config/weather_points.yaml; ``local``, ``state:TN`` and districts without a point -> the
+farm point. A weather value is used only for COMPLETE months (every day present), and
+every window ends at the origin month, so no weather feature looks ahead. All weather
+features are NaN when no weather data is on disk: the GBM handles NaN natively, ridge
+median-imputes and adds missing-indicators.
 
 Target ``y = lp[t+h] - lp0`` (log return); the implied price level is ``price_t * exp(y)``.
 Extra columns used by the baselines: ``sn_point`` (seasonal-naive log return:
@@ -38,6 +61,9 @@ mean(price[t-23..t-12])``) and ``target_month``.
 
 from __future__ import annotations
 
+from dataclasses import dataclass
+from typing import Callable
+
 import numpy as np
 import pandas as pd
 
@@ -46,20 +72,127 @@ from farm.forecast.series import SCOPE_STATE, scope_kind
 
 LAGS = (1, 2, 3, 6, 12)
 WINDOWS = (3, 6, 12)
-NUMERIC_FEATURES = (
+BASE_NUMERIC_FEATURES = (
     ["lp0"] + [f"lag_{k}" for k in LAGS] + [f"rm_{k}" for k in WINDOWS] + [f"rs_{k}" for k in WINDOWS]
     + ["rel12", "yoy", "moy_sin", "moy_cos", "tgt_sin", "tgt_cos", "si_target", "si_delta",
        "arr_rel_0", "arr_rel_1", "arr_rel_2", "arr_trend3", "state_spread", "state_chg3",
        "bench_spread", "bench_chg3", "h"])
+WEATHER_FEATURES = ["rain_anom_1", "rain_anom_3", "ne_anom_last", "swm_anom_last", "tmax_anom_1",
+                    "et0_anom_3", "bench_rain_anom_3", "outlook_cat"]
+#: default feature set (forecast.use_weather: true)
+NUMERIC_FEATURES = BASE_NUMERIC_FEATURES + WEATHER_FEATURES
 CATEGORICAL_FEATURES = ["commodity", "scope_kind"]
 KEY = ["commodity", "scope", "origin"]
+
+
+def numeric_features(use_weather: bool = True) -> list[str]:
+    """The numeric model inputs: base features, plus the weather block if ``use_weather``."""
+    return list(NUMERIC_FEATURES if use_weather else BASE_NUMERIC_FEATURES)
+
+
+@dataclass
+class WeatherInputs:
+    """What the weather features need: the monthly weather table
+    (farm.ingest.weather.MONTHLY_COLUMNS), a scope -> weather-point mapping, the onion
+    benchmark point and the IMD outlook table (farm.forecast.outlook)."""
+
+    monthly: pd.DataFrame
+    point_for_scope: Callable[[str], str]
+    bench_point: str | None = None
+    outlook: pd.DataFrame | None = None
+    source: str = "none"
+
+
+def load_weather_inputs(paths) -> WeatherInputs:
+    """Monthly weather (real, else synthetic) + mapping + outlooks from the project."""
+    from farm.forecast.outlook import load_outlooks
+    from farm.ingest.weather import load_monthly, load_weather_config
+    wc = load_weather_config(paths.config / "weather_points.yaml")
+    monthly, src = load_monthly(paths)
+    op = paths.config / "outlook.yaml"
+    outlook = load_outlooks(op) if op.exists() else None
+
+    def point_for_scope(scope: str) -> str:
+        kind, _, name = scope.partition(":")
+        return wc.point_for_district(name) if kind == "district" else wc.fallback
+    return WeatherInputs(monthly, point_for_scope, wc.benchmark_onion, outlook, src)
+
+
+def _pooled(rain: pd.Series, normal: pd.Series, ok: pd.Series, window: int) -> pd.Series:
+    """log((sum rain + 1) / (sum normal + 1)) over the last ``window`` months, NaN unless
+    every month in the window is complete. Inputs are on a complete monthly grid."""
+    r = rain.rolling(window, min_periods=window).sum()
+    n = normal.rolling(window, min_periods=window).sum()
+    good = ok.astype(float).rolling(window, min_periods=window).sum() == window
+    return np.log((r + 1) / (n + 1)).where(good)
+
+
+def weather_point_features(monthly: pd.DataFrame) -> pd.DataFrame:
+    """[point, origin, rain_anom_1, rain_anom_3, ne_anom_last, swm_anom_last, tmax_anom_1,
+    et0_anom_3] for every month of every point. Uses months <= origin only."""
+    cols = ["point", "origin", "rain_anom_1", "rain_anom_3", "ne_anom_last", "swm_anom_last",
+            "tmax_anom_1", "et0_anom_3"]
+    if monthly is None or monthly.empty:
+        return pd.DataFrame(columns=cols)
+    out = []
+    for pt, g in monthly.groupby("point", sort=False):
+        g = g.sort_values("month").set_index("month")
+        g = g.reindex(pd.date_range(g.index.min(), g.index.max(), freq="MS"))
+        ok = g["complete"].fillna(False).astype(bool)
+        rain, rn = g["rain_mm"].astype(float), g["rain_normal"].astype(float)
+        f = pd.DataFrame(index=g.index)
+        f["rain_anom_1"] = g["rain_anom"].astype(float).where(ok)
+        f["rain_anom_3"] = _pooled(rain, rn, ok, 3)
+        f["tmax_anom_1"] = g["tmax_anom"].astype(float).where(ok)
+        f["et0_anom_3"] = _pooled(g["et0_sum"].astype(float), g["et0_normal"].astype(float), ok, 3)
+        # season totals, indexed by the season's last month (Dec / Sep)
+        ond = _pooled(rain, rn, ok, 3)
+        jjas = _pooled(rain, rn, ok, 4)
+        ne_by_year = ond[ond.index.month == 12]
+        ne_by_year.index = ne_by_year.index.year
+        sw_by_year = jjas[jjas.index.month == 9]
+        sw_by_year.index = sw_by_year.index.year
+        yr, mo = f.index.year, f.index.month
+        f["ne_anom_last"] = ne_by_year.reindex(np.where(mo == 12, yr, yr - 1)).to_numpy()
+        f["swm_anom_last"] = sw_by_year.reindex(np.where(mo >= 9, yr, yr - 1)).to_numpy()
+        f["point"] = pt
+        out.append(f.rename_axis("origin").reset_index())
+    return pd.concat(out, ignore_index=True)[cols]
+
+
+def add_weather_features(f: pd.DataFrame, wx: "WeatherInputs | None") -> pd.DataFrame:
+    """Attach WEATHER_FEATURES to the origin-feature frame ``f`` (NaN without data)."""
+    for c in WEATHER_FEATURES:
+        f[c] = np.nan
+    if wx is None:
+        return f
+    if wx.monthly is not None and not wx.monthly.empty:
+        wf = weather_point_features(wx.monthly)
+        f["_pt"] = f["scope"].map(wx.point_for_scope)
+        m = f[["_pt", "origin"]].merge(wf.rename(columns={"point": "_pt"}), on=["_pt", "origin"], how="left")
+        for c in ("rain_anom_1", "rain_anom_3", "ne_anom_last", "swm_anom_last", "tmax_anom_1", "et0_anom_3"):
+            f[c] = m[c].to_numpy()
+        f = f.drop(columns="_pt")
+        if wx.bench_point:
+            b = wf[wf["point"] == wx.bench_point][["origin", "rain_anom_3"]]
+            on = (f["commodity"] == "onion").to_numpy()
+            if on.any() and not b.empty:
+                mb = f.loc[on, ["origin"]].merge(b, on="origin", how="left")
+                f.loc[on, "bench_rain_anom_3"] = mb["rain_anom_3"].to_numpy()
+    if wx.outlook is not None and len(wx.outlook):
+        from farm.forecast.outlook import outlook_codes
+        months = pd.Series(f["origin"].unique())
+        codes = dict(zip(months, outlook_codes(wx.outlook, months)))
+        f["outlook_cat"] = f["origin"].map(codes).astype(float)
+    return f
 
 
 def _roll(g, col: str, w: int, fn: str, minp: int):
     return g[col].transform(lambda s: getattr(s.rolling(w, min_periods=minp), fn)())
 
 
-def origin_features(panel: pd.DataFrame, bench: pd.DataFrame | None = None) -> pd.DataFrame:
+def origin_features(panel: pd.DataFrame, bench: pd.DataFrame | None = None,
+                    weather: "WeatherInputs | None" = None) -> pd.DataFrame:
     """Horizon-independent features per (commodity, scope, origin month)."""
     p = panel.sort_values(["commodity", "scope", "month"]).reset_index(drop=True).copy()
     p["lp"] = np.log(p["price"].where(p["price"] > 0))
@@ -112,16 +245,16 @@ def origin_features(panel: pd.DataFrame, bench: pd.DataFrame | None = None) -> p
         f.loc[on, "bench_spread"] = (m["lb"].to_numpy() - f.loc[on, "lp0"].to_numpy())
         f.loc[on, "bench_chg3"] = m["lb3"].to_numpy()
     f["scope_kind"] = f["scope"].map(scope_kind)
-    return f
+    return add_weather_features(f, weather)
 
 
 def build_rows(panel: pd.DataFrame, bench: pd.DataFrame | None = None,
-               horizons=HORIZONS) -> pd.DataFrame:
+               horizons=HORIZONS, weather: "WeatherInputs | None" = None) -> pd.DataFrame:
     """Rows for every (series, origin with a price, h). ``y`` / ``price_fut`` are NaN when
     the target month is not observed (yet) - such rows are only used for forecasting."""
     if panel.empty:
         return pd.DataFrame()
-    base = origin_features(panel, bench)
+    base = origin_features(panel, bench, weather)
     base = base.sort_values(["commodity", "scope", "origin"]).reset_index(drop=True)
     g = base.groupby(["commodity", "scope"], sort=False)["lp0"]
     out = []

@@ -19,7 +19,14 @@ Design
   daily ("d") data; monthly ("m") state-level history from 2006 in 5-year chunks.
 * Raw JSON is cached per request under ``data/raw/ceda/`` so re-runs are idempotent;
   closed chunks are never refetched; chunks touching the last 7 days are refetched
-  once a day. Polite fixed delay between live requests and retries with backoff.
+  once a day. Cache files are written atomically (temp file + rename), so an
+  interrupted run never leaves a half-written chunk and simply resumes next time.
+* Requests run on a thread pool (``workers``, default 4) under ONE global token-bucket
+  rate limit (``rate`` requests/second across all workers, default 6); each request
+  retries with exponential backoff. Fetching (concurrent) is separated from
+  normalising (serial, in plan order), so the Parquet output is identical to a serial
+  run. Ctrl-C stops new requests, lets in-flight ones finish writing, records the
+  interruption in ``last_ingest.json`` and re-raises; re-running resumes from the cache.
 * Row counts are logged per chunk. A chunk that returns exactly ``ROW_CAP`` (500) rows
   may have been truncated: we warn and split it in half (recursively).
 * Normalisation: market = "<district> (all markets)" (CEDA averages over markets),
@@ -36,7 +43,11 @@ from __future__ import annotations
 
 import json
 import logging
+import os
+import tempfile
+import threading
 import time
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from dataclasses import dataclass, field, replace
 from datetime import date, timedelta
 from pathlib import Path
@@ -223,32 +234,106 @@ class PostClient(Protocol):
     def post_json(self, url: str, body: dict) -> dict: ...
 
 
-class CedaClient:
-    """Polite JSON client: fixed delay between live requests, retries with backoff."""
+#: defaults for `farm ingest` / `farm refresh`
+DEFAULT_WORKERS = 4
+DEFAULT_RATE = 6.0             # requests per second, across all workers
+#: assumed server round trip per request, used only for the dry-run ETA
+ASSUMED_LATENCY_S = 0.8
 
-    def __init__(self, sleep_s: float = 0.75, retries: int = 4, backoff_s: float = 3.0,
+
+class RateLimiter:
+    """Thread-safe token bucket: at most ``rate`` acquisitions per second on average, with
+    bursts of up to ``burst``. Shared by every worker, so the limit is global.
+
+    ``acquire()`` reserves the next slot under a lock and sleeps outside it, so waiting
+    threads queue in order. ``rate`` <= 0 or None disables limiting.
+    """
+
+    def __init__(self, rate: float | None, burst: float = 1.0,
+                 clock: Callable[[], float] = time.monotonic,
+                 sleeper: Callable[[float], None] = time.sleep) -> None:
+        self.rate = float(rate) if rate else 0.0
+        self.burst = max(1.0, float(burst))
+        self._clock = clock
+        self._sleep = sleeper
+        self._lock = threading.Lock()
+        self._tokens = self.burst
+        self._last = clock()
+
+    def acquire(self) -> float:
+        """Block until a token is available; returns the seconds waited."""
+        if self.rate <= 0:
+            return 0.0
+        with self._lock:
+            now = self._clock()
+            self._tokens = min(self.burst, self._tokens + (now - self._last) * self.rate)
+            self._last = now
+            self._tokens -= 1.0
+            wait_s = 0.0 if self._tokens >= 0 else -self._tokens / self.rate
+        if wait_s > 0:
+            self._sleep(wait_s)
+        return wait_s
+
+
+def rate_from_args(rate: float | None, sleep_s: float | None) -> float:
+    """``--sleep`` (deprecated) is an alias for ``--rate 1/sleep``; ``--rate`` wins if both."""
+    if rate is not None:
+        return float(rate)
+    if sleep_s is not None:
+        return 1.0 / sleep_s if sleep_s > 0 else 0.0
+    return DEFAULT_RATE
+
+
+def eta_minutes(n_requests: int, workers: int = DEFAULT_WORKERS, rate: float = DEFAULT_RATE,
+                latency_s: float = ASSUMED_LATENCY_S) -> float:
+    """Dry-run ETA: throughput is the lower of the rate limit and what ``workers`` threads
+    can do at ``latency_s`` per request."""
+    cap = workers / latency_s if latency_s > 0 else float("inf")
+    thr = min(rate, cap) if rate and rate > 0 else cap
+    return round(n_requests / thr / 60, 1) if thr > 0 else float("inf")
+
+
+class CedaClient:
+    """Polite JSON client: global token-bucket rate limit, retries with exponential backoff.
+
+    Thread-safe: each thread gets its own ``requests.Session`` unless one is injected.
+    ``sleep_s`` is the deprecated spacing argument (rate = 1/sleep_s; 0 = no limit).
+    """
+
+    def __init__(self, sleep_s: float | None = None, retries: int = 4, backoff_s: float = 3.0,
                  timeout: tuple[float, float] = (15.0, 120.0),
                  session: requests.Session | None = None,
-                 sleeper: Callable[[float], None] = time.sleep) -> None:
-        self.sleep_s = sleep_s
+                 sleeper: Callable[[float], None] = time.sleep,
+                 limiter: RateLimiter | None = None, rate: float | None = None,
+                 stop: threading.Event | None = None) -> None:
         self.retries = retries
         self.backoff_s = backoff_s
         self.timeout = timeout
-        self.session = session or requests.Session()
-        self.session.headers.update(DEFAULT_HEADERS)
+        self._session = session
+        if session is not None:
+            session.headers.update(DEFAULT_HEADERS)
+        self._local = threading.local()
         self._sleep = sleeper
-        self._last = 0.0
+        self.limiter = limiter or RateLimiter(rate_from_args(rate, sleep_s), sleeper=sleeper)
+        self.stop = stop
 
-    def _throttle(self) -> None:
-        wait = self.sleep_s - (time.monotonic() - self._last)
-        if wait > 0:
-            self._sleep(wait)
-        self._last = time.monotonic()
+    @property
+    def session(self) -> requests.Session:
+        if self._session is not None:
+            return self._session
+        s = getattr(self._local, "session", None)
+        if s is None:
+            s = requests.Session()
+            s.headers.update(DEFAULT_HEADERS)
+            self._local.session = s
+        return s
 
     def post_json(self, url: str, body: dict) -> dict:
         last: Exception | None = None
         for attempt in range(self.retries + 1):
-            self._throttle()
+            if self.stop is not None and self.stop.is_set():
+                raise Interrupted("ingest interrupted")
+            self.limiter.acquire()
             try:
                 r = self.session.post(url, json=body, timeout=self.timeout)
                 if r.status_code >= 500 or r.status_code == 429:
@@ -266,6 +351,41 @@ class CedaClient:
                                 exc, attempt + 1, self.retries, delay)
                     self._sleep(delay)
         raise RuntimeError(f"giving up on {url} {body}: {last}")
+
+
+class Interrupted(RuntimeError):
+    """Raised inside workers after Ctrl-C so they stop issuing requests."""
+
+
+def atomic_write_text(path: Path, text: str) -> None:
+    """Write ``text`` to ``path`` atomically: unique temp file in the same directory,
+    fsync, then ``os.replace``. Readers see the old file or the new one, never a partial
+    one, and concurrent writers never share a temp file."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=path.parent)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            fh.write(text)
+            fh.flush()
+            os.fsync(fh.fileno())
+        os.replace(tmp, path)
+    except BaseException:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
+
+
+def read_cache(path: Path) -> dict | None:
+    """The cached payload, or None if missing, empty or unreadable (then it is refetched)."""
+    try:
+        if path.stat().st_size == 0:
+            return None
+        out = json.loads(path.read_text(encoding="utf-8"))
+        return out if isinstance(out, dict) else None
+    except (OSError, ValueError):
+        return None
 
 
 @dataclass(frozen=True)
@@ -311,51 +431,79 @@ class FetchStats:
     rows: int = 0
     capped_chunks: list[str] = field(default_factory=list)
 
+    def __post_init__(self) -> None:
+        self._lock = threading.Lock()
+
+    def add(self, **kw) -> None:
+        """Thread-safe increment (``capped=label`` appends to capped_chunks)."""
+        with self._lock:
+            for k, v in kw.items():
+                if k == "capped":
+                    self.capped_chunks.append(v)
+                else:
+                    setattr(self, k, getattr(self, k) + v)
+
+    def as_dict(self) -> dict:
+        with self._lock:
+            return {"fetched": self.fetched, "cached": self.cached, "failed": self.failed,
+                    "split": self.split, "rows": self.rows, "capped_chunks": list(self.capped_chunks)}
+
 
 def fetch(
     spec: CedaRequest, cc: CedaConfig, raw_root: Path, client: PostClient | None,
     stats: FetchStats, today: date, progress: Callable[[str], None] | None = None,
     depth: int = 0, policy: CachePolicy | None = None,
+    on_done: Callable[[int, bool], None] | None = None,
+    on_split: Callable[[int], None] | None = None,
 ) -> list[dict]:
     """Rows for one request, from cache or network. Splits chunks that hit ROW_CAP.
 
     With ``client=None`` (parse-only, or a chunk outside the current fetch scope) a cached
     file is always used, however old, and a missing one yields no rows.
+    Thread-safe: ``stats`` is updated under its lock and the cache write is atomic.
+    ``on_done(rows, live)`` is called once per request handled; ``on_split(n)`` when a
+    capped chunk adds ``n`` more requests (progress bar).
     """
     path = spec.cache_path(raw_root)
-    cached_ok = path.exists() and path.stat().st_size > 0
-    if cached_ok and (client is None or not needs_fetch(path, spec.end, today, policy=policy)):
-        payload = json.loads(path.read_text(encoding="utf-8"))
-        stats.cached += 1
+    payload = read_cache(path)
+    live = False
+    if payload is not None and (client is None or not needs_fetch(path, spec.end, today, policy=policy)):
+        stats.add(cached=1)
     elif client is None:
         log.info("%s: not cached and no network client; skipped", spec.label())
         return []
     else:
         try:
             payload = client.post_json(cc.base_url + ENDPOINTS[spec.endpoint], spec.body())
+        except Interrupted:
+            raise
         except RuntimeError as exc:
             log.error("%s FAILED: %s", spec.label(), exc)
-            stats.failed += 1
+            stats.add(failed=1)
+            if on_done:
+                on_done(0, True)
             return []
-        path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = path.with_suffix(".tmp")
-        tmp.write_text(json.dumps(payload), encoding="utf-8")
-        tmp.replace(path)
-        stats.fetched += 1
+        atomic_write_text(path, json.dumps(payload))
+        stats.add(fetched=1)
+        live = True
     rows = payload.get("data") or []
     msg = f"{spec.label()}: {len(rows)} rows"
     log.info(msg)
     if progress:
         progress(msg)
+    if on_done:
+        on_done(len(rows), live)
     if len(rows) == ROW_CAP and spec.end > spec.start and depth < 8:
         log.warning("%s returned exactly %d rows - possible row cap; splitting the chunk",
                     spec.label(), ROW_CAP)
-        stats.split += 1
-        stats.capped_chunks.append(spec.label())
+        stats.add(split=1, capped=spec.label())
+        if on_split:
+            on_split(2)
         a, b = spec.halves()
-        return (fetch(a, cc, raw_root, client, stats, today, progress, depth + 1, policy)
-                + fetch(b, cc, raw_root, client, stats, today, progress, depth + 1, policy))
-    stats.rows += len(rows)
+        kw = dict(policy=policy, on_done=on_done, on_split=on_split)
+        return (fetch(a, cc, raw_root, client, stats, today, progress, depth + 1, **kw)
+                + fetch(b, cc, raw_root, client, stats, today, progress, depth + 1, **kw))
+    stats.add(rows=len(rows))
     return rows
 
 
@@ -473,6 +621,91 @@ def preflight(base_url: str, timeout: float = 10.0, session: requests.Session | 
         raise CedaUnreachable(f"cannot reach {base_url}: {exc}") from exc
 
 
+class _Progress:
+    """Rich progress bar: requests done / total, rows, ETA. No-op when disabled."""
+
+    def __init__(self, total: int, enabled: bool) -> None:
+        self.enabled = enabled and total > 0
+        self.rows = 0
+        self._lock = threading.Lock()
+        if not self.enabled:
+            return
+        from rich.progress import (BarColumn, MofNCompleteColumn, Progress, TextColumn,
+                                   TimeElapsedColumn, TimeRemainingColumn)
+        self.bar = Progress(TextColumn("[bold]CEDA[/bold]"), BarColumn(), MofNCompleteColumn(),
+                            TextColumn("requests"), TextColumn("{task.fields[rows]:,} rows"),
+                            TimeElapsedColumn(), TextColumn("ETA"), TimeRemainingColumn(),
+                            transient=False)
+        self.task = self.bar.add_task("fetch", total=total, rows=0)
+
+    def __enter__(self):
+        if self.enabled:
+            self.bar.__enter__()
+        return self
+
+    def __exit__(self, *exc):
+        if self.enabled:
+            self.bar.__exit__(*exc)
+
+    def done(self, rows: int, live: bool) -> None:
+        if not self.enabled or not live:
+            return
+        with self._lock:
+            self.rows += rows
+            self.bar.update(self.task, advance=1, rows=self.rows)
+
+    def split(self, n: int) -> None:
+        if self.enabled:
+            with self._lock:
+                self.bar.update(self.task, total=self.bar.tasks[0].total + n)
+
+
+def fetch_all(
+    specs: list[CedaRequest], cc: CedaConfig, raw_root: Path, client: PostClient | None,
+    stats: FetchStats, today: date, *, workers: int = DEFAULT_WORKERS,
+    live: Callable[[CedaRequest], bool] = lambda s: True,
+    policy: CachePolicy | None = None, progress: Callable[[str], None] | None = None,
+    bar: "_Progress | None" = None, stop: threading.Event | None = None,
+) -> dict[CedaRequest, list[dict]]:
+    """Fetch every spec (cache or network) on a thread pool; returns {spec: rows}.
+
+    Specs that will be served from the cache are read inline (no thread needed); only
+    the ones that need the network go to the pool. On KeyboardInterrupt the stop event
+    is set, queued requests are cancelled, in-flight ones finish (their cache writes are
+    atomic) and the interrupt is re-raised.
+    """
+    out: dict[CedaRequest, list[dict]] = {}
+    net: list[CedaRequest] = []
+    kw = dict(policy=policy, on_done=bar.done if bar else None, on_split=bar.split if bar else None)
+    for s in specs:
+        use = client if live(s) else None
+        if use is not None and needs_fetch(s.cache_path(raw_root), s.end, today, policy=policy):
+            net.append(s)
+        else:
+            out[s] = fetch(s, cc, raw_root, use, stats, today, progress if use is None else None, **kw)
+    if not net:
+        return out
+    if workers <= 1:
+        for s in net:
+            out[s] = fetch(s, cc, raw_root, client, stats, today, progress, **kw)
+        return out
+    stop = stop or threading.Event()
+    ex = ThreadPoolExecutor(max_workers=workers, thread_name_prefix="ceda")
+    futs = {ex.submit(fetch, s, cc, raw_root, client, stats, today, progress, **kw): s for s in net}
+    try:
+        pending = set(futs)
+        while pending:
+            done, pending = wait(pending, timeout=0.5, return_when=FIRST_COMPLETED)
+            for f in done:
+                out[futs[f]] = f.result()
+    except BaseException:
+        stop.set()
+        ex.shutdown(wait=True, cancel_futures=True)
+        raise
+    ex.shutdown(wait=True)
+    return out
+
+
 def run_ingest(
     paths: Paths,
     start: date,
@@ -481,7 +714,9 @@ def run_ingest(
     commodities: list[str] | None = None,
     arrivals: bool = True,
     monthly: bool = True,
-    sleep_s: float = 0.75,
+    sleep_s: float | None = None,
+    rate: float | None = None,
+    workers: int = DEFAULT_WORKERS,
     parse_only: bool = False,
     dry_run: bool = False,
     client: PostClient | None = None,
@@ -490,25 +725,33 @@ def run_ingest(
     specs: list[CedaRequest] | None = None,
     fetch_scope: Callable[[CedaRequest], bool] | None = None,
     policy: CachePolicy | None = None,
+    show_progress: bool = False,
 ) -> dict:
-    """Plan -> fetch (cached) -> normalise -> Parquet. Returns a summary dict.
+    """Plan -> fetch (cached, concurrent) -> normalise (serial) -> Parquet. Returns a summary.
 
     ``specs`` overrides the plan (default: :func:`plan_requests` from the arguments).
     ``fetch_scope`` limits which specs may go to the network; the others are parsed from
     the cache only. This keeps the Parquet files complete when ``farm refresh --profile
     quick`` updates part of a cache that an earlier full ingest filled, because each
     ``<commodity>.parquet`` is rewritten from every cached chunk of the plan.
+    ``rate`` (requests/second, global) and ``workers`` govern live fetching; ``sleep_s``
+    is the deprecated spacing (rate = 1/sleep_s) and is ignored when ``rate`` is given.
     """
     cc = load_ceda_config(paths.config / "ceda_ids.yaml")
     if specs is None:
         specs = plan_requests(cc, crop_commodities(paths), start, end, commodities=commodities,
                               arrivals=arrivals, monthly=monthly)
     today = today or date.today()
+    rate_v = rate_from_args(rate, sleep_s)
+    workers = max(1, int(workers))
     in_scope = (lambda s: True) if fetch_scope is None else fetch_scope
     scoped = [s for s in specs if in_scope(s)]
     n_live = sum(1 for s in scoped if needs_fetch(s.cache_path(paths.raw), s.end, today, policy=policy))
+    serial_s = 1.0 / rate_v if rate_v > 0 else 0.0
     summary: dict = {"requests": len(scoped), "requests_not_cached": n_live,
-                     "estimated_minutes": round(n_live * sleep_s / 60, 1),
+                     "workers": workers, "rate_per_s": rate_v,
+                     "estimated_minutes": eta_minutes(n_live, workers, rate_v),
+                     "estimated_minutes_serial": round(n_live * max(serial_s, ASSUMED_LATENCY_S) / 60, 1),
                      "by_endpoint": {}, "rows": {}, "rows_monthly": {}}
     for s in scoped:
         k = f"{s.endpoint}/{s.calc}"
@@ -516,7 +759,8 @@ def run_ingest(
     if dry_run:
         out = progress or print
         out(f"CEDA plan: {len(scoped)} requests ({n_live} to fetch, ~{summary['estimated_minutes']} min "
-            f"at {sleep_s}s/request) to {cc.base_url}")
+            f"with {workers} workers at <= {rate_v:g} req/s; a serial run would take "
+            f"~{summary['estimated_minutes_serial']} min) to {cc.base_url}")
         for k, v in sorted(summary["by_endpoint"].items()):
             out(f"  {k}: {v}")
         for s in scoped[:8]:
@@ -525,33 +769,48 @@ def run_ingest(
             out(f"  ... {len(scoped) - 8} more")
         return summary
 
+    stop = threading.Event()
     if client is None and not parse_only and n_live:
-        client = CedaClient(sleep_s=sleep_s)
+        client = CedaClient(rate=rate_v, stop=stop)
+    elif isinstance(client, CedaClient) and client.stop is None:
+        client.stop = stop
     stats = FetchStats()
+    live = (lambda s: False) if parse_only else in_scope
+    ingest_dir = paths.raw / "ceda"
+    ingest_dir.mkdir(parents=True, exist_ok=True)
+    t0 = time.monotonic()
+    try:
+        with _Progress(n_live if client is not None else 0, show_progress) as bar:
+            got = fetch_all(specs, cc, paths.raw, client, stats, today, workers=workers, live=live,
+                            policy=policy, progress=None if show_progress else progress,
+                            bar=bar, stop=stop)
+    except (KeyboardInterrupt, Interrupted):
+        summary["stats"] = stats.as_dict()
+        summary["interrupted"] = True
+        summary["seconds"] = round(time.monotonic() - t0, 1)
+        atomic_write_text(ingest_dir / "last_ingest.json", json.dumps(summary, indent=2, default=str))
+        log.warning("interrupted after %d fetched requests; the cache is consistent - re-run to resume",
+                    stats.fetched)
+        raise KeyboardInterrupt from None
+    summary["seconds"] = round(time.monotonic() - t0, 1)
+
     prices = [s for s in specs if s.endpoint == "prices"]
     qty_by_scope = {_scope(s): s for s in specs if s.endpoint == "quantities"}
     daily: dict[str, list[pd.DataFrame]] = {}
     mon: dict[str, list[pd.DataFrame]] = {}
-
-    def get(spec: CedaRequest) -> list[dict]:
-        live = not parse_only and in_scope(spec)
-        return fetch(spec, cc, paths.raw, client if live else None, stats, today,
-                     progress if (live or parse_only) else None, policy=policy)
-
-    for s in prices:
-        prow = get(s)
+    for s in prices:                               # serial, plan order -> deterministic output
+        prow = got.get(s, [])
         qs = qty_by_scope.get(_scope(s))
-        qrow = get(qs) if qs is not None else []
+        qrow = got.get(qs, []) if qs is not None else []
         df = normalise_rows(prow, qrow, s, cc)
         if not df.empty:
             (mon if s.calc == "m" else daily).setdefault(s.commodity_key, []).append(df)
     summary["rows"] = _write(daily, paths.parquet / "ceda")
     summary["rows_monthly"] = _write(mon, paths.data / "parquet_long" / "ceda_monthly")
-    summary["stats"] = stats.__dict__
+    summary["stats"] = stats.as_dict()
     if stats.capped_chunks:
         log.warning("%d chunk(s) hit the %d-row cap and were split", len(stats.capped_chunks), ROW_CAP)
-    (paths.raw / "ceda").mkdir(parents=True, exist_ok=True)
-    (paths.raw / "ceda" / "last_ingest.json").write_text(json.dumps(summary, indent=2, default=str))
+    atomic_write_text(ingest_dir / "last_ingest.json", json.dumps(summary, indent=2, default=str))
     return summary
 
 
@@ -562,6 +821,9 @@ def _write(frames: dict[str, list[pd.DataFrame]], out_dir: Path) -> dict[str, in
     out_dir.mkdir(parents=True, exist_ok=True)
     for key, fs in frames.items():
         df = pd.concat(fs, ignore_index=True)[COLUMNS]
-        df.to_parquet(out_dir / f"{key}.parquet", index=False)
+        dest = out_dir / f"{key}.parquet"
+        tmp = out_dir / f".{key}.parquet.tmp"
+        df.to_parquet(tmp, index=False)
+        os.replace(tmp, dest)
         counts[key] = len(df)
     return counts

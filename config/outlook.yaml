@@ -1,0 +1,80 @@
+# IMD seasonal monsoon outlooks AS RELEASED (forecasts, not what happened).
+# Used as the `outlook_cat` forecast feature (farm/forecast/outlook.py, docs/accuracy.md).
+# Hand-maintained: add next year's entries when IMD publishes them.
+#
+#   issued:   date the outlook was published (YYYY-MM-DD)
+#   season:   ne_monsoon (Oct-Dec, South Peninsular India) | sw_monsoon (Jun-Sep)
+#   year:     the season's year
+#   category: above | normal | below   (IMD "excess" -> above, "deficient" -> below)
+#   source_url, issuer, note: provenance
+#
+# Coverage notes (researched 2026-12-10 from IMD press releases and press reports):
+# * NE monsoon: IMD's operational forecast for South Peninsular India (TN, Puducherry,
+#   coastal AP, Rayalaseema, Kerala, SIK), issued end-Sep / early Oct. Before 2021 the
+#   national release is not always online; for 2016 the entry is RMC Chennai's
+#   Tamil-Nadu outlook, and for 2019 and 2020 the South Asian Climate Outlook Forum
+#   (SASCOF, hosted by IMD) consensus statement. These are marked in `issuer`.
+# * SW monsoon: IMD's FIRST-STAGE (April) forecast for India as a whole. It is an
+#   all-India number, not Tamil Nadu; the end-May update has regional forecasts but is
+#   not on file here. The SW monsoon is the secondary season at the farm.
+# * Dates for entries taken from news reports are the report's date of the IMD release.
+
+outlooks:
+  # ---------------- NE monsoon (Oct-Dec), South Peninsular India ----------------
+  - {issued: 2016-10-28, season: ne_monsoon, year: 2016, category: normal, issuer: "RMC Chennai (Tamil Nadu)",
+     note: "'near normal', 39-44 cm expected over TN (realised: severe failure)",
+     source_url: "https://www.business-standard.com/article/current-affairs/northeast-monsoon-seen-near-normal-116102900021_1.html"}
+  - {issued: 2017-10-03, season: ne_monsoon, year: 2017, category: normal, issuer: IMD,
+     note: "normal, 89-111% of LPA (332.1 mm)",
+     source_url: "https://www.downtoearth.org.in/environment/imd-predicts-normal-northeast-monsoon-but-details-on-rainfall-categories-sparse-58791"}
+  - {issued: 2018-09-30, season: ne_monsoon, year: 2018, category: normal, issuer: IMD,
+     note: "normal, 89-111% of LPA, 'tendency to be on the positive side of normal' (realised: deficient)",
+     source_url: "https://www.moes.gov.in/sites/default/files/September_2018_0.pdf"}
+  - {issued: 2019-09-25, season: ne_monsoon, year: 2019, category: normal, issuer: "SASCOF-15 (IMD-hosted)",
+     note: "consensus outlook: normal NE monsoon over Kerala and South India",
+     source_url: "https://www.deccanherald.com/india/normal-rainfall-predicted-in-south-india-during-oct-dec-763946.html"}
+  - {issued: 2020-09-28, season: ne_monsoon, year: 2020, category: below, issuer: "SASCOF-17 (IMD-hosted)",
+     note: "below-normal OND rainfall over the southern parts of South Asia (La Nina)",
+     source_url: "https://mausam.imd.gov.in/Forecast/marquee_data/concenus%20statement.pdf"}
+  - {issued: 2021-09-30, season: ne_monsoon, year: 2021, category: normal, issuer: IMD,
+     note: "normal, 89-111% of LPA",
+     source_url: "https://internal.imd.gov.in/press_release/20210930_pr_1275.pdf"}
+  - {issued: 2022-09-30, season: ne_monsoon, year: 2022, category: normal, issuer: IMD,
+     note: "normal, 88-112% of LPA",
+     source_url: "https://internal.imd.gov.in/press_release/20220930_pr_1845.pdf"}
+  - {issued: 2023-09-30, season: ne_monsoon, year: 2023, category: normal, issuer: IMD,
+     note: "normal, 88-112% of LPA (334.13 mm)",
+     source_url: "https://mausam.imd.gov.in/Forecast/marquee_data/LRF%20Post%20Monsoon%20Season%202023.pdf"}
+  - {issued: 2024-10-01, season: ne_monsoon, year: 2024, category: above, issuer: IMD,
+     note: "above normal, >112% of LPA",
+     source_url: "https://imdpune.gov.in/latestnews/PR_10_2024.pdf"}
+  - {issued: 2025-09-30, season: ne_monsoon, year: 2025, category: above, issuer: IMD,
+     note: "above normal, >112% of LPA",
+     source_url: "https://mausam.imd.gov.in/Forecast/marquee_data/Press_Release%20OND_30_sep_2025.pdf"}
+  - {issued: 2026-09-30, season: ne_monsoon, year: 2026, category: normal, issuer: IMD,
+     note: "normal, 88-112% of LPA; strong El Nino",
+     source_url: "https://newsonair.gov.in/imd-forecasts-normal-post-monsoon-rainfall-over-south-peninsular-india/"}
+
+  # ---------------- SW monsoon (Jun-Sep), India as a whole, April first stage ----------------
+  - {issued: 2016-04-12, season: sw_monsoon, year: 2016, category: above, issuer: IMD,
+     note: "106% of LPA", source_url: "https://moes.gov.in/sites/default/files/Talking_points.pdf"}
+  - {issued: 2017-04-18, season: sw_monsoon, year: 2017, category: normal, issuer: IMD,
+     note: "96% of LPA", source_url: "https://moes.gov.in/sites/default/files/LS_US_660_1972017.pdf"}
+  - {issued: 2018-04-16, season: sw_monsoon, year: 2018, category: normal, issuer: IMD,
+     note: "97% of LPA", source_url: "https://m.reliefweb.int/report/2560709"}
+  - {issued: 2019-04-15, season: sw_monsoon, year: 2019, category: normal, issuer: IMD,
+     note: "96% of LPA ('near normal')", source_url: "https://pib.gov.in/PressReleasePage.aspx?PRID=1570663"}
+  - {issued: 2020-04-15, season: sw_monsoon, year: 2020, category: normal, issuer: IMD,
+     note: "100% of LPA", source_url: "https://pib.gov.in/PressReleasePage.aspx?PRID=1614696"}
+  - {issued: 2021-04-16, season: sw_monsoon, year: 2021, category: normal, issuer: IMD,
+     note: "98% of LPA", source_url: "https://pib.gov.in/PressReleasePage.aspx?PRID=1712206"}
+  - {issued: 2022-04-14, season: sw_monsoon, year: 2022, category: normal, issuer: IMD,
+     note: "99% of LPA", source_url: "https://imdagrimet.gov.in/Files/Press%20Release/LRF_20220414_pr_1570.pdf"}
+  - {issued: 2023-04-11, season: sw_monsoon, year: 2023, category: normal, issuer: IMD,
+     note: "96% of LPA", source_url: "https://mausam.imd.gov.in/gangtok/mcdata/press.pdf"}
+  - {issued: 2024-04-15, season: sw_monsoon, year: 2024, category: above, issuer: IMD,
+     note: "106% of LPA", source_url: "https://mausam.imd.gov.in/Forecast/marquee_data/Long%20Range%20Forecast%20of%20Monsoon%202024(English).pdf"}
+  - {issued: 2025-04-15, season: sw_monsoon, year: 2025, category: above, issuer: IMD,
+     note: "105% of LPA", source_url: "https://imdagrimet.gov.in/Files/Press%20Release/20250415_pr_3891.pdf"}
+  - {issued: 2026-04-13, season: sw_monsoon, year: 2026, category: below, issuer: IMD,
+     note: "below normal, 90-95% of LPA", source_url: "https://www.moes.gov.in/static/uploads/2026/04/4ad0309a938c2363e35788f53db67f7b.pdf"}

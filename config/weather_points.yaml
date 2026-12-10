@@ -1,0 +1,29 @@
+# Weather points for `farm ingest` (Open-Meteo archive = ERA5 reanalysis, ~25 km grid).
+#
+# * farm         the farm itself (10.6467N, 77.8287E; SW of Karur, TNAU Western Zone)
+# * districts    approximate district centroids for the quick-profile CEDA districts.
+#                `districts:` lists the district names (config/markets.yaml spelling and
+#                aliases) whose price series use this point's weather as a feature.
+# * nashik       the onion benchmark (Lasalgaon/Pimpalgaon belt); used only for onion.
+#
+# Price series of districts with no point here (Erode, Namakkal, Perambalur, ...),
+# the `local` basket and the `state:TN` series use the farm point (see `fallback`).
+# Centroids are rounded by hand (UNVERIFIED to better than ~0.1 degree); ERA5 cells are
+# ~0.25 degree, so that precision is enough.
+
+fallback: farm
+benchmark_onion: nashik
+start: 1990-01-01
+normal_years: [1991, 2020]     # monthly normals for the anomalies (WMO standard period)
+rainy_day_mm: 2.5              # IMD rainy-day threshold
+
+points:
+  - {key: farm,            name: "Farm (SW of Karur)", lat: 10.6467, lon: 77.8287, role: farm,
+     districts: []}
+  - {key: karur,           name: Karur,           lat: 10.96, lon: 78.08, role: district, districts: [Karur]}
+  - {key: dindigul,        name: Dindigul,        lat: 10.37, lon: 77.98, role: district, districts: [Dindigul]}
+  - {key: tiruppur,        name: Tiruppur,        lat: 11.11, lon: 77.34, role: district, districts: [Tiruppur]}
+  - {key: tiruchirappalli, name: Tiruchirappalli, lat: 10.79, lon: 78.70, role: district,
+     districts: [Tiruchirappalli, Trichy]}
+  - {key: coimbatore,      name: Coimbatore,      lat: 11.02, lon: 76.96, role: district, districts: [Coimbatore]}
+  - {key: nashik,          name: Nashik,          lat: 19.99, lon: 73.79, role: benchmark, districts: [Nashik]}

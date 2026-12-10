@@ -23,7 +23,7 @@ is the longest crop cycle the planner uses.
 |---|---|
 | `climatology` | No forecast. Uses the spread of prices seen in that calendar month in past years. It is what the planner did before forecasting existed (`harvest-dist`). |
 | `seasonal_naive` | Last year's price for the same month, scaled by how much prices moved over the last 12 months. A tough baseline for seasonal crops. |
-| `gbm_quantile` | Gradient-boosted trees (scikit-learn) trained on all crops and markets together. The inputs are recent prices, rolling averages and volatility, the seasonal pattern, arrivals, the state-level price and, for onion, Nashik. It predicts the q10, q50 and q90 directly. |
+| `gbm_quantile` | Gradient-boosted trees (scikit-learn) trained on all crops and markets together. The inputs are recent prices, rolling averages and volatility, the seasonal pattern, arrivals, the state-level price, for onion Nashik, and (by default) the weather block described below. It predicts the q10, q50 and q90 directly. |
 | `ridge` | A simple linear model on the same inputs. It is a cheap check: if trees beat it only slightly, the extra complexity is not worth it. |
 
 Every feature is defined in one place: `farm/forecast/features.py`.
@@ -71,6 +71,80 @@ only preferred over `seasonal_naive` if it is at least **5% better**
 (`--min-origins`). A crop with less than 3 years of history always gets `climatology`. Each
 crop's section ends with a plain-English verdict, for example: *"GBM beats seasonal-naive by
 the margin at 1-4 months, not beyond; use climatology at 5-9 months."*
+
+## Weather features and the IMD outlook
+
+Since this version the learned models (GBM and ridge) can also see the weather. The
+inputs, all defined in `farm/forecast/features.py`:
+
+| feature | meaning |
+|---|---|
+| `rain_anom_1` | rain in the origin month vs its 1991-2020 normal, `log((rain+1)/(normal+1))` (0 = normal, -0.69 = half) |
+| `rain_anom_3` | the same over the last 3 months pooled |
+| `ne_anom_last` | the last **completed** NE monsoon (Oct-Dec): this year's from December, last year's before that |
+| `swm_anom_last` | the last completed SW monsoon (Jun-Sep): this year's from September |
+| `tmax_anom_1` | mean daily maximum temperature of the origin month minus normal, deg C |
+| `et0_anom_3` | reference evapotranspiration over the last 3 months vs normal (log ratio) |
+| `bench_rain_anom_3` | `rain_anom_3` at Nashik, for onion only |
+| `outlook_cat` | IMD's seasonal outlook **as issued** (below -1, normal 0, above +1), see below |
+
+The weather comes from ERA5 (Open-Meteo archive) at the series' own point: the district
+centroid for `district:` series of the five core districts, the farm point for everything
+else (`local`, `state:TN`, other districts). `config/weather_points.yaml` holds the map.
+
+**Why these features cannot see the future.** Every window ends at the origin month, and a
+month is used only once every one of its days is in the data. The NE monsoon feature
+switches to this year's season only at the December origin, when October-December is
+complete. `outlook_cat` uses `config/outlook.yaml`, a hand-kept list of what IMD
+*forecast* before each season, with its publication date. At an origin month the feature
+is the latest outlook published on or before the **last day** of that month, for a season
+that has not ended yet. That is exactly what you could have read in the paper then. Between
+January and the April SW forecast there is no such outlook, so the feature is missing.
+`tests/test_weather.py` changes all the weather after an origin and checks that no feature
+at the origin moves. Two small caveats. First, the normals use 1991-2020, so for backtest
+origins in 2016-2020 the normal includes a few later years (normals move very slowly).
+Second, ERA5 is a reanalysis published about 5 days after the fact; it is not the station
+reading a farmer saw on the day.
+
+**How to read the comparison.** In every fold the learned models are fitted twice on the
+same rows: with and without the weather block. `forecast_backtest.md` ends with a
+"Weather features: with vs without" section:
+
+* `change` = pinball(with weather) / pinball(without) - 1. **Negative = the weather
+  helped.** -5% means 5% less loss.
+* The first table pools every scored forecast. The last table keeps only the forecasts made
+  after a weak NE monsoon (last Oct-Dec rain < 75% of normal) for a target month in
+  January-May. That is where a monsoon effect on prices would show, if there is one.
+* The **verdict** line says whether the GBM improved by at least 2% anywhere, and how many
+  weak NE seasons the data holds.
+* Model selection uses whichever set `config/forecast.yaml` (`forecast.use_weather`, default
+  `true`) or `farm backtest --no-weather` picked. The comparison is reported either way.
+
+**What the synthetic run shows (INVENTED data).** `farm dev-synth` now also writes
+synthetic weather with an occasional failed NE monsoon, and **adds an invented price
+response**: vegetable prices rise in February-April after a weak NE monsoon, by
+`0.6 x (1 - rain/normal)` in log terms (about +40% after a failed season). This link is
+made up so the pipeline has something to find. It says nothing about real markets. On the
+default 10 years of synthetic prices (2016-2025), the weather block **did not help**. The
+pooled GBM pinball moved between 0% and +0.6% (slightly worse) at every horizon, and even
+in the weak-NE slice vegetables got +0.1% to +5.6% worse. The record holds 4 weak NE
+seasons (2015, 2017, 2021, 2025); the price response to 2025 falls after the data ends,
+and the first fold's training years contain the response to only two (2015, 2017). A tree
+model splits on the few values it has seen, so the 2021 season (42% of normal) still
+looked "normal" next to 2017 (15%). With 20 years of synthetic prices (same
+generator, `farm dev-synth --years 20`, 10 folds), the GBM did start to find the link:
+-2.4% to -3.4% pinball at 4-9 months ahead for vegetables after a weak NE monsoon, and about
+0% pooled over everything.
+
+**What that means for real data.** A real monsoon-to-price link is likely weaker and
+noisier than the invented one, and CEDA daily data starts around 2016. So expect the real
+comparison to show little or nothing at first. That is a result, not a bug. If the real
+report shows no gain, set `forecast.use_weather: false`, because the extra features add a
+little noise. The state-level monthly series from 2006 gives more NE seasons; it is the
+best place for a weather signal to appear. The NE outlook is IMD's for South Peninsular
+India. The SW outlook on file is IMD's April **all-India** forecast, not a Tamil Nadu one.
+Three NE entries come from RMC Chennai or the IMD-hosted SASCOF forum rather than IMD's
+national release (marked in the file).
 
 ## How the forecast is used, and the staleness problem
 
@@ -131,3 +205,6 @@ This is the correct, honest outcome, not a bug.
    exports with the variety column) fix the mixed-onion problem.
 5. **Re-run `farm refresh` monthly.** The backtest and the model choice update
    automatically. If a model stops beating the baseline, it stops being used.
+6. **Check the weather comparison on real data** (end of `forecast_backtest.md`). Keep
+   `forecast.use_weather: true` only if it shows a gain; add each new IMD outlook to
+   `config/outlook.yaml` in April and October.

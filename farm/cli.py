@@ -82,12 +82,19 @@ What to do instead:
 @app.command()
 def ingest(
     source: str = typer.Option("ceda", "--source", "-s",
-                               help="ceda (default, primary) | agmarknet (prints the captcha/CSV instructions)"),
+                               help="ceda (default, primary; also refreshes weather) | weather (Open-Meteo "
+                                    "history only) | agmarknet (prints the captcha/CSV instructions)"),
     start: str = typer.Option("2015-01-01", help="first date (YYYY-MM-DD)"),
     end: Optional[str] = typer.Option(None, help="last date (default: today)"),
     commodity: Optional[List[str]] = typer.Option(None, "--commodity", "-c",
                                                   help="commodity key(s) from ceda_ids.yaml; default all"),
-    sleep: float = typer.Option(0.75, help="seconds between live requests"),
+    workers: int = typer.Option(4, "--workers", "-w", help="concurrent CEDA requests (threads)"),
+    rate: Optional[float] = typer.Option(None, "--rate",
+                                         help="max CEDA requests per second across all workers (default 6)"),
+    sleep: Optional[float] = typer.Option(None, "--sleep",
+                                          help="DEPRECATED: seconds between requests; sets --rate 1/sleep"),
+    weather: bool = typer.Option(True, "--weather/--no-weather",
+                                 help="also fetch Open-Meteo weather history (cheap: ~35 requests)"),
     arrivals: bool = typer.Option(True, "--arrivals/--no-arrivals", help="also fetch /api/quantities"),
     monthly: bool = typer.Option(True, "--monthly/--no-monthly",
                                  help="also fetch state-level monthly history back to 2006"),
@@ -123,30 +130,54 @@ def ingest(
         from farm.ingest.agmarknet import run_ingest as legacy_ingest
         summary = legacy_ingest(
             paths, _parse_day(start), _parse_day(end) or date.today(), commodities=commodity,
-            sleep_s=max(sleep, 1.5), parse_only=parse_only, dry_run=dry_run,
+            sleep_s=max(sleep or 0.75, 1.5), parse_only=parse_only, dry_run=dry_run,
             progress=lambda m: console.print(m), force_legacy=True)
         console.print_json(json.dumps(summary, default=str))
         return
-    if source != "ceda":
-        raise typer.BadParameter("--source must be ceda or agmarknet")
+    if source not in ("ceda", "weather"):
+        raise typer.BadParameter("--source must be ceda, weather or agmarknet")
+    if sleep is not None:
+        console.print("--sleep is deprecated; use --rate (requests/second across all workers). "
+                      f"Using --rate {1 / sleep if sleep > 0 else 0:g}.", style="yellow")
+    if weather or source == "weather":
+        from farm.ingest import weather as W
+        try:
+            ws = W.run_weather_ingest(paths, dry_run=dry_run, parse_only=parse_only,
+                                      log_fn=lambda m: console.print(m, markup=False))
+            if not dry_run and ws["failed"]:
+                console.print(f"weather: {ws['failed']} chunk(s) failed; re-run to retry", style="yellow")
+        except Exception as exc:  # noqa: BLE001 - weather must not block the price ingest
+            console.print(f"weather ingest failed: {exc}", style="yellow", markup=False)
+        if source == "weather":
+            return
     from farm.ingest.ceda import run_ingest as ceda_ingest
-    summary = ceda_ingest(
-        paths, _parse_day(start), _parse_day(end) or date.today(), commodities=commodity,
-        arrivals=arrivals, monthly=monthly, sleep_s=sleep, parse_only=parse_only, dry_run=dry_run,
-        progress=lambda m: console.print(m, markup=False))
+    try:
+        summary = ceda_ingest(
+            paths, _parse_day(start), _parse_day(end) or date.today(), commodities=commodity,
+            arrivals=arrivals, monthly=monthly, sleep_s=sleep, rate=rate, workers=workers,
+            parse_only=parse_only, dry_run=dry_run, show_progress=not dry_run and not parse_only,
+            progress=lambda m: console.print(m, markup=False))
+    except KeyboardInterrupt:
+        console.print("\nInterrupted. Every finished request is cached (atomic writes); run the same "
+                      "command again to resume. Details: data/raw/ceda/last_ingest.json", style="yellow")
+        raise typer.Exit(code=130)
     if not dry_run:
         console.print_json(json.dumps(summary, default=str))
 
 
 @app.command("dev-synth")
 def dev_synth(years: int = 10, seed: int = 42) -> None:
-    """Generate SYNTHETIC price data (no network) into data/parquet/synthetic/."""
+    """Generate SYNTHETIC price + weather data (no network) into data/parquet/synthetic/."""
     from farm.ingest.synth import generate
     paths = get_paths()
     counts = generate(paths, years=years, seed=seed)
     console.print(Panel(f"Wrote SYNTHETIC data for {len(counts)} commodities "
-                        f"({sum(counts.values()):,} rows) to {paths.parquet / 'synthetic'}.\n"
-                        "These are NOT real prices.", style="bold red", title="SYNTHETIC DATA"))
+                        f"({sum(counts.values()):,} rows) to {paths.parquet / 'synthetic'}, and SYNTHETIC "
+                        f"weather for every point in config/weather_points.yaml to "
+                        f"{paths.parquet / 'synthetic' / 'weather'}.\n"
+                        "These are NOT real prices or weather. Vegetable prices are coupled to weak synthetic "
+                        "NE monsoons by an INVENTED rule (farm/ingest/synth.py).",
+                        style="bold red", title="SYNTHETIC DATA"))
 
 
 @app.command("build-db")
@@ -293,17 +324,25 @@ def backtest(
     min_origins: int = typer.Option(24, help="... over at least this many backtest origin months"),
     max_train_rows: int = typer.Option(60_000, help="cap on pooled GBM training rows per fold"),
     max_folds: Optional[int] = typer.Option(None, help="only the most recent N folds"),
+    no_weather: bool = typer.Option(False, "--no-weather",
+                                    help="select models WITHOUT the weather/outlook features (overrides "
+                                         "config/forecast.yaml forecast.use_weather)"),
+    compare: bool = typer.Option(True, "--compare/--no-compare",
+                                 help="also score the other feature set (weather vs no-weather table)"),
 ) -> None:
     """Rolling-origin backtest of climatology / seasonal-naive / GBM / ridge forecasts and
-    automatic model selection -> reports/forecast_backtest.{parquet,md}, forecast_selection.json."""
-    from farm.forecast.backtest import BacktestConfig, headline, verdict
-    from farm.pipeline import step_backtest
+    automatic model selection -> reports/forecast_backtest.{parquet,md}, forecast_selection.json,
+    forecast_weather_comparison.parquet."""
+    from farm.forecast.backtest import BacktestConfig, headline, verdict, weather_headline
+    from farm.pipeline import commodity_categories, step_backtest
     paths = get_paths()
     data = load_prices(paths)
     _banner_if_synthetic(data.sources)
     out = step_backtest(paths, data, BacktestConfig(margin=margin, min_origins=min_origins,
-                                                    max_train_rows=max_train_rows, max_folds=max_folds),
-                        log=lambda m: console.print(m, markup=False))
+                                                    max_train_rows=max_train_rows, max_folds=max_folds,
+                                                    compare_weather=compare),
+                        log=lambda m: console.print(m, markup=False),
+                        use_weather=False if no_weather else None)
     res = out["result"]
     hl = headline(res)
     if not hl.empty:
@@ -314,6 +353,9 @@ def backtest(
         ch = res.selection.get("choices", {}).get(c)
         if ch:
             console.print(f"[bold]{c}[/bold]: {verdict(ch)}")
+    console.print(f"selection used weather features: {out['use_weather']} (weather data: {out['weather_source']})")
+    for line in weather_headline(res.weather_comparison, commodity_categories(paths))[:4]:
+        console.print(f"  {line}", markup=False)
     console.print(f"{out['folds']} folds in {out['backtest_seconds']:.0f}s; wrote "
                   + ", ".join(Path(f).name for f in out["files"]))
 
@@ -399,7 +441,13 @@ def refresh(
     full: bool = typer.Option(False, "--full", help="ignore the raw cache and fetch every chunk again"),
     yes: bool = typer.Option(False, "--yes", "-y", help="do not ask before a full-profile ingest"),
     ingest_start: str = typer.Option("2015-01-01", help="first date of the daily ingest"),
-    sleep: float = typer.Option(0.75, help="seconds between live CEDA requests"),
+    workers: int = typer.Option(4, "--workers", "-w", help="concurrent CEDA requests (threads)"),
+    rate: Optional[float] = typer.Option(None, "--rate",
+                                         help="max CEDA requests per second across all workers (default 6)"),
+    sleep: Optional[float] = typer.Option(None, "--sleep",
+                                          help="DEPRECATED: seconds between CEDA requests; sets --rate 1/sleep"),
+    weather_ingest: bool = typer.Option(True, "--weather-ingest/--no-weather-ingest",
+                                        help="refresh the Open-Meteo weather history (current year only)"),
     recent_days: int = typer.Option(400, help="re-fetch cached chunks ending within this many days "
                                               "(CEDA lags ~13 months, so last year's chunk is still filling)"),
     include_synthetic: str = typer.Option("auto", help="build-db: auto | yes | no"),
@@ -436,7 +484,8 @@ def refresh(
         raise typer.BadParameter("--profile must be quick or full")
     opts = RefreshOptions(
         skip_ingest=skip_ingest, profile=profile, full_refetch=full,
-        ingest_start=_parse_day(ingest_start), sleep_s=sleep, recent_days=recent_days,
+        ingest_start=_parse_day(ingest_start), rate=rate, workers=workers, sleep_s=sleep,
+        weather=weather_ingest, show_progress=True, recent_days=recent_days,
         include_synthetic=include_synthetic, skip_backtest=skip_backtest,
         sim=SimOptions(start=_parse_day(start), horizon_days=horizon_days, max_share=max_share,
                        min_gap_days=min_gap_days, max_plots_per_batch=max_plots_per_batch,
@@ -455,9 +504,16 @@ def refresh(
 
     def confirm(plan: dict) -> bool:
         return typer.confirm(f"Fetch {plan['requests_not_cached']:,} requests from CEDA "
-                             f"(~{plan['estimated_minutes']} min)?", default=False)
+                             f"(~{plan['estimated_minutes']} min with {plan['workers']} workers)?", default=False)
 
-    status = run_refresh(get_paths(), opts, log=log, confirm=None if yes else confirm)
+    if sleep is not None:
+        console.print("--sleep is deprecated; use --rate (requests/second across all workers).", style="yellow")
+    try:
+        status = run_refresh(get_paths(), opts, log=log, confirm=None if yes else confirm)
+    except KeyboardInterrupt:
+        console.print("\nInterrupted. The CEDA cache is consistent (atomic writes); re-run `farm refresh` "
+                      "to resume where it stopped.", style="yellow")
+        raise typer.Exit(code=130)
     _print_status(status)
     if not status["ok"]:
         raise typer.Exit(code=1)

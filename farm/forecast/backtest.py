@@ -23,6 +23,12 @@ Selection per (commodity, horizon), pooled over the commodity's scopes:
    learned model (gbm_quantile / ridge) has at least ``min_origins`` distinct backtest
    origin months AND a pinball loss at least ``margin`` (5%) below seasonal_naive's - then
    the best such learned model, if it also beats the better baseline.
+
+Weather comparison (``compare_weather``, default on): in every fold the learned models are
+also fitted with the OTHER feature set (without the weather block when ``use_weather``,
+with it when ``--no-weather``) on exactly the same rows. Selection uses only the primary
+set; the comparison goes to ``reports/forecast_weather_comparison.parquet`` and the
+"Weather features" section of ``forecast_backtest.md``.
 """
 
 from __future__ import annotations
@@ -38,7 +44,8 @@ import numpy as np
 import pandas as pd
 
 from farm.forecast import BASELINES, HORIZONS, LEARNED, MODELS
-from farm.forecast.features import attach_seasonal_index, build_rows, seasonal_index_table
+from farm.forecast.features import (WeatherInputs, attach_seasonal_index, build_rows, numeric_features,
+                                    seasonal_index_table)
 from farm.forecast.models import QCOLS, make_models
 from farm.forecast.series import history_months
 
@@ -56,6 +63,8 @@ class BacktestConfig:
     min_origins: int = 24              # ... with at least this many distinct backtest origins
     min_history_months: int = 36       # less history -> climatology
     seed: int = 0
+    use_weather: bool = True           # weather + outlook features in the learned models
+    compare_weather: bool = True       # also fit the learned models with the other feature set
 
 
 @dataclass
@@ -66,6 +75,10 @@ class BacktestResult:
     folds: list = field(default_factory=list)
     seconds: float = 0.0
     config: BacktestConfig = field(default_factory=BacktestConfig)
+    weather_comparison: pd.DataFrame = field(default_factory=pd.DataFrame)
+    weather_source: str = "none"
+    weather_coverage: float = 0.0      # share of scored rows with a non-NaN rain_anom_3
+    weak_ne_seasons: list = field(default_factory=list)   # NE monsoon years < 75% of normal in the data
 
 
 def pinball(y: np.ndarray, q: np.ndarray, tau: float) -> np.ndarray:
@@ -89,21 +102,29 @@ def fit_predict(models: dict, train: pd.DataFrame, test: pd.DataFrame, panel_cut
 
 
 def run_backtest(panel: pd.DataFrame, bench: pd.DataFrame | None = None,
-                 cfg: BacktestConfig | None = None, log: Log = lambda m: None) -> BacktestResult:
+                 cfg: BacktestConfig | None = None, log: Log = lambda m: None,
+                 weather: WeatherInputs | None = None) -> BacktestResult:
     cfg = cfg or BacktestConfig()
     t0 = time.monotonic()
-    rows = build_rows(panel, bench, cfg.horizons)
+    rows = build_rows(panel, bench, cfg.horizons, weather=weather)
     hist = history_months(panel)
+    wsrc = weather.source if weather is not None else "none"
     if rows.empty:
         sel = select_models(pd.DataFrame(), hist, cfg)
-        return BacktestResult(pd.DataFrame(), pd.DataFrame(), sel, [], time.monotonic() - t0, cfg)
+        return BacktestResult(pd.DataFrame(), pd.DataFrame(), sel, [], time.monotonic() - t0, cfg,
+                              weather_source=wsrc)
+    have_wx = bool(rows["rain_anom_3"].notna().any() or rows["outlook_cat"].notna().any())
+    compare = cfg.compare_weather and have_wx
+    feats = numeric_features(cfg.use_weather)
+    alt_feats = numeric_features(not cfg.use_weather)
+    alt_models = [m for m in cfg.models if m in LEARNED]
     cats = categories(rows)
     years = sorted(rows["origin"].dt.year.unique())
     first, last = years[0], years[-1]
     fold_years = list(range(first + cfg.min_train_years, last))
     if cfg.max_folds:
         fold_years = fold_years[-cfg.max_folds:]
-    preds, folds = [], []
+    preds, alt, folds = [], [], []
     for Y in fold_years:
         cutoff = pd.Timestamp(Y, 12, 1)
         panel_cut = panel[panel["month"] <= cutoff]
@@ -115,8 +136,11 @@ def run_backtest(panel: pd.DataFrame, bench: pd.DataFrame | None = None,
             log(f"  fold train<= {Y}: skipped (train {len(train)}, test {len(test)} rows)")
             continue
         f0 = time.monotonic()
-        models = make_models(cfg.models, cats, cfg.max_train_rows, cfg.seed)
+        models = make_models(cfg.models, cats, cfg.max_train_rows, cfg.seed, features=feats)
         preds.append(fit_predict(models, train, test, panel_cut).assign(fold=Y + 1))
+        if compare and alt_models:
+            am = make_models(alt_models, cats, cfg.max_train_rows, cfg.seed, features=alt_feats)
+            alt.append(fit_predict(am, train, test, panel_cut).assign(fold=Y + 1))
         folds.append({"train_through": Y, "test_year": Y + 1, "train_rows": int(len(train)),
                       "test_rows": int(len(test)), "seconds": round(time.monotonic() - f0, 1)})
         log(f"  fold train<= {Y} -> test {Y + 1}: {len(train):,} train rows, {len(test):,} test rows, "
@@ -125,7 +149,94 @@ def run_backtest(panel: pd.DataFrame, bench: pd.DataFrame | None = None,
     pr = common_rows(pr)
     met = metrics(pr)
     sel = select_models(pr, hist, cfg)
-    return BacktestResult(pr, met, sel, folds, round(time.monotonic() - t0, 1), cfg)
+    cmp_ = pd.DataFrame()
+    if alt and not pr.empty:
+        k = ["commodity", "scope", "origin"]
+        ne = rows.drop_duplicates(k)[k + ["ne_anom_last"]]
+        cmp_ = weather_comparison(pr.merge(ne, on=k, how="left"), pd.concat(alt, ignore_index=True),
+                                  cfg.use_weather)
+    cov = 0.0
+    if not pr.empty:
+        k = ["commodity", "scope", "origin"]
+        w = rows.drop_duplicates(k).set_index(k)["rain_anom_3"]
+        cov = float(w.reindex(pd.MultiIndex.from_frame(pr[k])).notna().mean())
+    weak = []
+    if "ne_anom_last" in rows:
+        o = rows.drop_duplicates(["origin"])[["origin", "ne_anom_last"]].dropna()
+        o = o.assign(ne_year=np.where(o["origin"].dt.month == 12, o["origin"].dt.year, o["origin"].dt.year - 1))
+        weak = sorted(int(y) for y in o.loc[o["ne_anom_last"] < WEAK_NE, "ne_year"].unique())
+    return BacktestResult(pr, met, sel, folds, round(time.monotonic() - t0, 1), cfg,
+                          weather_comparison=cmp_, weather_source=wsrc, weather_coverage=round(cov, 3),
+                          weak_ne_seasons=weak)
+
+
+def weather_verdict(res: "BacktestResult", threshold: float = -0.02) -> str:
+    """One plain sentence: did the weather block help the GBM anywhere by >= 2%?"""
+    c = res.weather_comparison
+    if c is None or c.empty:
+        return "No weather comparison (no weather data on disk)."
+    g = c[(c["model"] == "gbm_quantile") & (c["slice"] == "all") & (c["commodity"] == "ALL")]
+    best = g.loc[g["change"].idxmin()] if len(g) else None
+    first_test = res.folds[0]["test_year"] if res.folds else None
+    # a season Y shows up in prices in Feb-Apr of Y+1, so the first fold (trained through Dec
+    # of first_test - 1) has seen seasons Y <= first_test - 2
+    seen = [y for y in res.weak_ne_seasons if first_test is None or y <= first_test - 2]
+    seasons = (f"{len(res.weak_ne_seasons)} weak NE monsoon season(s) (< 75% of normal) in the weather "
+               f"record over the price years ({', '.join(map(str, res.weak_ne_seasons)) or 'none'})")
+    if best is not None and best["change"] <= threshold:
+        return (f"Weather features helped: pooled GBM pinball {best['change']:+.1%} at h{int(best['horizon'])}. "
+                f"Basis: {seasons}.")
+    return (f"Weather features did NOT clearly help: best pooled GBM change "
+            f"{(best['change'] if best is not None else float('nan')):+.1%} (threshold {threshold:+.0%}). "
+            f"Basis: {seasons}; the first fold's training data includes the price response to "
+            f"{len(seen)} of them. With this few seasons a tree model may not learn a monsoon -> price "
+            "link even when one exists in the data.")
+
+
+#: "weak NE monsoon" slice of the comparison: last Oct-Dec rain below 75% of normal ...
+WEAK_NE = float(np.log(0.75))
+#: ... and a target month in Jan-May (the months after the season)
+WEAK_NE_TARGET_MONTHS = (1, 2, 3, 4, 5)
+
+
+def weather_comparison(primary: pd.DataFrame, alt: pd.DataFrame, primary_has_weather: bool) -> pd.DataFrame:
+    """Pinball of each learned model with vs without the weather features on the SAME rows
+    (the primary run's common rows), per (commodity, horizon) pooled over scopes, plus
+    an ``ALL`` commodity row per horizon. ``change`` = with / without - 1 (negative = the
+    weather features reduced the loss). ``slice`` = ``all`` (every scored forecast) or
+    ``weak_ne`` (only forecasts made after a weak NE monsoon - ``ne_anom_last`` below
+    log(0.75) - for a target month in Jan-May: where a NE-monsoon effect would show)."""
+    key = ["commodity", "scope", "origin", "h", "model"]
+    if "ne_anom_last" not in primary.columns:
+        primary = primary.assign(ne_anom_last=np.nan)
+    p = primary[primary["model"].isin(LEARNED)]
+    a = alt.merge(p[key], on=key, how="inner")
+    if a.empty:
+        return pd.DataFrame()
+    weak = ((p["ne_anom_last"] < WEAK_NE) & p["target_month"].dt.month.isin(WEAK_NE_TARGET_MONTHS))
+    sp = pd.concat([p[key], _score(p)[["pinball"]]], axis=1).assign(weak=weak.to_numpy())
+    a = a.reset_index(drop=True)
+    sa = pd.concat([a[key], _score(a)[["pinball"]]], axis=1)
+    sa = sa.merge(sp[key + ["weak"]], on=key, how="left")
+    with_, without = (sp, sa) if primary_has_weather else (sa, sp)
+    out = []
+    for slice_ in ("all", "weak_ne"):
+        w0 = with_ if slice_ == "all" else with_[with_["weak"].astype(bool)]
+        o0 = without if slice_ == "all" else without[without["weak"].fillna(False).astype(bool)]
+        if w0.empty:
+            continue
+        for by_all in (False, True):
+            keys = ["h", "model"] if by_all else ["commodity", "h", "model"]
+            w = w0.groupby(keys)["pinball"].agg(["mean", "size"]).rename(
+                columns={"mean": "pinball_weather", "size": "n"})
+            o = o0.groupby(keys)["pinball"].mean().rename("pinball_no_weather")
+            t = w.join(o).reset_index()
+            if by_all:
+                t.insert(0, "commodity", "ALL")
+            out.append(t.assign(slice=slice_))
+    r = pd.concat(out, ignore_index=True).rename(columns={"h": "horizon"})
+    r["change"] = r["pinball_weather"] / r["pinball_no_weather"] - 1
+    return r[["slice", "commodity", "horizon", "model", "n", "pinball_weather", "pinball_no_weather", "change"]]
 
 
 def common_rows(pr: pd.DataFrame) -> pd.DataFrame:
@@ -275,7 +386,8 @@ def verdict(choices: dict) -> str:
     return "; ".join(parts) + "."
 
 
-def write_reports(res: BacktestResult, reports: Path, synthetic: bool = False) -> list[Path]:
+def write_reports(res: BacktestResult, reports: Path, synthetic: bool = False,
+                  commodity_category: dict[str, str] | None = None) -> list[Path]:
     reports.mkdir(parents=True, exist_ok=True)
     pq = reports / "forecast_backtest.parquet"
     res.metrics.to_parquet(pq, index=False)
@@ -285,10 +397,70 @@ def write_reports(res: BacktestResult, reports: Path, synthetic: bool = False) -
     sel["folds"] = res.folds
     sel["config"] = {k: (list(v) if isinstance(v, tuple) else v) for k, v in asdict(res.config).items()}
     sel["seconds"] = res.seconds
+    sel["weather"] = {"source": res.weather_source, "coverage": res.weather_coverage,
+                      "features_used_for_selection": bool(res.config.use_weather),
+                      "weak_ne_seasons": res.weak_ne_seasons, "verdict": weather_verdict(res),
+                      "headline": weather_headline(res.weather_comparison, commodity_category)}
     js.write_text(json.dumps(sel, indent=2, default=str), encoding="utf-8")
     md = reports / "forecast_backtest.md"
-    md.write_text(backtest_markdown(res, synthetic), encoding="utf-8")
-    return [pq, js, md]
+    md.write_text(backtest_markdown(res, synthetic, commodity_category), encoding="utf-8")
+    out = [pq, js, md]
+    wc = reports / "forecast_weather_comparison.parquet"
+    if not res.weather_comparison.empty:
+        res.weather_comparison.to_parquet(wc, index=False)
+        out.append(wc)
+    else:
+        wc.unlink(missing_ok=True)
+    return out
+
+
+def weather_headline(cmp_: pd.DataFrame, commodity_category: dict[str, str] | None = None,
+                     model: str = "gbm_quantile", top: int = 5) -> list[str]:
+    """Plain sentences: "weather features changed pinball by X% at horizon h for crop c"."""
+    if cmp_ is None or cmp_.empty:
+        return []
+    weak = cmp_[(cmp_["model"] == model) & (cmp_["slice"] == "weak_ne")] if "slice" in cmp_ else cmp_.iloc[:0]
+    c = cmp_[(cmp_["model"] == model) & ((cmp_["slice"] == "all") if "slice" in cmp_ else True)]
+    if c.empty:
+        return []
+    out = []
+    allr = c[c["commodity"] == "ALL"].set_index("horizon")["change"]
+    if len(allr):
+        out.append("All commodities pooled: weather features changed GBM pinball by "
+                   + ", ".join(f"{v:+.1%} at h{int(h)}" for h, v in allr.items()) + ".")
+    per = c[c["commodity"] != "ALL"]
+    if commodity_category:
+        per = per.assign(cat=per["commodity"].map(commodity_category).fillna("other"))
+        for cat, g in per.groupby("cat"):
+            agg = (g.assign(pw=g["pinball_weather"] * g["n"], po=g["pinball_no_weather"] * g["n"])
+                   .groupby("horizon")[["pw", "po"]].sum())
+            w = agg["pw"] / agg["po"] - 1          # n-weighted pooled change per horizon
+            best = w.idxmin()
+            out.append(f"{cat} ({g['commodity'].nunique()} commodities): best at h{int(best)} "
+                       f"({w[best]:+.1%}); range {w.min():+.1%} .. {w.max():+.1%} over h1-h9.")
+    if len(weak):
+        wa = weak[weak["commodity"] == "ALL"].set_index("horizon")
+        if commodity_category:
+            wv = weak[weak["commodity"] != "ALL"].assign(cat=lambda d: d["commodity"].map(commodity_category))
+            wv = wv[wv["cat"] == "vegetable"]
+            if len(wv):
+                agg = (wv.assign(pw=wv["pinball_weather"] * wv["n"], po=wv["pinball_no_weather"] * wv["n"])
+                       .groupby("horizon")[["pw", "po", "n"]].sum())
+                ch = agg["pw"] / agg["po"] - 1
+                out.append("After a weak NE monsoon (<75% of normal; target Jan-May), vegetables: "
+                           + ", ".join(f"{v:+.1%} at h{int(h)}" for h, v in ch.items())
+                           + f" ({int(agg['n'].sum())} forecasts).")
+        if len(wa):
+            out.append("After a weak NE monsoon, all commodities: "
+                       + ", ".join(f"{v:+.1%} at h{int(h)}" for h, v in wa["change"].items()) + ".")
+    for _, r in per.nsmallest(top, "change").iterrows():
+        out.append(f"weather features changed pinball by {r['change']:+.1%} at horizon {int(r['horizon'])} "
+                   f"for crop {r['commodity']} ({int(r['n'])} forecasts)")
+    worst = per.nlargest(1, "change")
+    for _, r in worst.iterrows():
+        out.append(f"largest deterioration: {r['change']:+.1%} at horizon {int(r['horizon'])} for crop "
+                   f"{r['commodity']}")
+    return out
 
 
 def headline(res: BacktestResult) -> pd.DataFrame:
@@ -304,7 +476,55 @@ def headline(res: BacktestResult) -> pd.DataFrame:
                          fill_value=0)
 
 
-def backtest_markdown(res: BacktestResult, synthetic: bool = False) -> str:
+def weather_markdown(res: BacktestResult, synthetic: bool, commodity_category: dict | None) -> list[str]:
+    from farm.analysis.report import md_table
+    out = ["\n## Weather features: with vs without\n"]
+    src = res.weather_source
+    if res.weather_comparison is None or res.weather_comparison.empty:
+        why = ("no weather data on disk (run `farm ingest` or `farm dev-synth`)" if src == "none"
+               else "the comparison was switched off")
+        out.append(f"_No comparison: {why}._\n")
+        return out
+    prim = "WITH" if res.config.use_weather else "WITHOUT"
+    out.append(f"The learned models were fitted twice per fold on identical rows: with and without the "
+               f"weather block (rain/temperature/ET0 anomalies, last NE/SW monsoon, Nashik rain for onion, "
+               f"IMD outlook). Model selection above used the run {prim} weather features "
+               f"(`forecast.use_weather`, `farm backtest --no-weather`). Weather data: **{src}**; "
+               f"{res.weather_coverage:.0%} of scored forecasts had a rain anomaly available. "
+               "`change` = pinball(with) / pinball(without) - 1, so **negative = weather helped**.\n")
+    if synthetic or src == "synthetic":
+        out.append("> **The weather->price link in this data is INVENTED.** `farm dev-synth` adds a price "
+                   "spike to vegetables 2-4 months after a weak synthetic NE monsoon (farm/ingest/synth.py) "
+                   "so the pipeline has something to find. A gain here only shows the features are wired "
+                   "correctly and the backtest can detect such a link; it says nothing about real markets.\n")
+    out.append(f"**Verdict:** {weather_verdict(res)}\n")
+    hl = weather_headline(res.weather_comparison, commodity_category)
+    if hl:
+        out.append("**Headline (GBM):**\n")
+        out.extend(f"* {h}" for h in hl)
+        out.append("")
+    c = res.weather_comparison
+    for model, slice_ in (("gbm_quantile", "all"), ("ridge", "all"), ("gbm_quantile", "weak_ne")):
+        t = c[(c["model"] == model) & (c["slice"] == slice_)]
+        if t.empty:
+            continue
+        pv = t.pivot_table(index="commodity", columns="horizon", values="change")
+        pv = pv.loc[["ALL"] + sorted(i for i in pv.index if i != "ALL")]
+        tbl = pd.DataFrame({"commodity": pv.index})
+        if commodity_category:
+            tbl["category"] = [commodity_category.get(i, "") for i in pv.index]
+        for h in pv.columns:
+            tbl[f"h{int(h)}"] = [f"{v:+.1%}" if np.isfinite(v) else "-" for v in pv[h]]
+        what = ("all scored forecasts" if slice_ == "all" else
+                "only forecasts made after a weak NE monsoon (last Oct-Dec rain < 75% of normal) for a "
+                "target month in Jan-May")
+        out.append(f"\n**{model}: pinball change from adding weather features, {what}** (negative = better)\n")
+        out.append(md_table(tbl))
+    return out
+
+
+def backtest_markdown(res: BacktestResult, synthetic: bool = False,
+                      commodity_category: dict | None = None) -> str:
     from farm.analysis.report import md_table
     cfg = res.config
     out = ["# Forecast backtest\n"]
@@ -352,4 +572,5 @@ def backtest_markdown(res: BacktestResult, synthetic: bool = False) -> str:
                     row[f"h{h}"] = "-"
             tbl.append(row)
         out.append(md_table(pd.DataFrame(tbl)))
+    out.extend(weather_markdown(res, synthetic, commodity_category))
     return "\n".join(out)

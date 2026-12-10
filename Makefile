@@ -3,7 +3,7 @@
 START ?= 2015-01-01
 FARM  = uv run farm
 
-.PHONY: setup setup-ui ingest build-db analyze refresh refresh-quick status ui synth test clean-reports
+.PHONY: setup setup-ui ingest weather build-db analyze refresh refresh-quick status ui synth test clean-reports
 
 setup:            ## create .venv and install deps (incl. pytest)
 	uv sync
@@ -13,6 +13,9 @@ setup-ui:         ## also install the optional UI deps (streamlit, plotly)
 
 ingest:           ## pull CEDA mirror prices (run on a machine that can reach agmarknet.ceda.ashoka.edu.in)
 	$(FARM) ingest --start $(START)
+
+weather:          ## weather history only (Open-Meteo archive, ~35 requests; run on a machine with network)
+	$(FARM) ingest --source weather
 
 build-db:         ## build data/karur.duckdb from data/parquet
 	$(FARM) build-db

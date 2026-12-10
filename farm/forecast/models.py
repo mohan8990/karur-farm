@@ -30,6 +30,10 @@ import pandas as pd
 
 from farm.forecast.features import CATEGORICAL_FEATURES, NUMERIC_FEATURES
 
+# The learned models take their numeric feature list as an argument (``features``):
+# NUMERIC_FEATURES (with the weather block) by default, BASE_NUMERIC_FEATURES for
+# ``--no-weather`` / forecast.use_weather: false.
+
 QCOLS = ["q10", "q50", "q90"]
 QS = (0.1, 0.5, 0.9)
 MIN_CLIM_YEARS = 3
@@ -96,8 +100,9 @@ class SeasonalNaive(_ResidualQuantiles):
 class RidgeModel(_ResidualQuantiles):
     name = "ridge"
 
-    def __init__(self, alpha: float = 10.0) -> None:
+    def __init__(self, alpha: float = 10.0, features: list[str] | None = None) -> None:
         self.alpha = alpha
+        self.features = list(features or NUMERIC_FEATURES)
 
     def _pipe(self):
         from sklearn.impute import SimpleImputer
@@ -111,7 +116,7 @@ class RidgeModel(_ResidualQuantiles):
     def fit(self, train: pd.DataFrame, panel: pd.DataFrame) -> "RidgeModel":
         self.models = {}
         point = np.full(len(train), np.nan)
-        cols = [c for c in NUMERIC_FEATURES if c != "h"]
+        cols = [c for c in self.features if c != "h"]
         self.cols = cols
         for h, idx in train.groupby("h").indices.items():
             sub = train.iloc[idx]
@@ -136,14 +141,15 @@ class GBMQuantile:
     name = "gbm_quantile"
 
     def __init__(self, categories: dict[str, list[str]] | None = None, max_train_rows: int = 60_000,
-                 max_iter: int = 150, seed: int = 0) -> None:
+                 max_iter: int = 150, seed: int = 0, features: list[str] | None = None) -> None:
+        self.features = list(features or NUMERIC_FEATURES)
         self.categories = categories or {}
         self.max_train_rows = max_train_rows
         self.max_iter = max_iter
         self.seed = seed
 
     def _X(self, rows: pd.DataFrame) -> np.ndarray:
-        num = rows[NUMERIC_FEATURES].to_numpy(dtype=float)
+        num = rows[self.features].to_numpy(dtype=float)
         cats = []
         for c in CATEGORICAL_FEATURES:
             levels = self.categories.get(c) or sorted(rows[c].unique())
@@ -161,7 +167,7 @@ class GBMQuantile:
         X = self._X(t)
         y = t["y"].to_numpy()
         mask = np.zeros(X.shape[1], dtype=bool)
-        mask[len(NUMERIC_FEATURES):] = True
+        mask[len(self.features):] = True
         self.models = []
         for q in QS:
             m = HistGradientBoostingRegressor(
@@ -177,7 +183,9 @@ class GBMQuantile:
         return _frame(_sorted(q), rows.index)
 
 
-def make_models(names, categories: dict[str, list[str]], max_train_rows: int, seed: int = 0) -> dict:
+def make_models(names, categories: dict[str, list[str]], max_train_rows: int, seed: int = 0,
+                features: list[str] | None = None) -> dict:
+    """``features`` = numeric inputs of the learned models (default NUMERIC_FEATURES)."""
     out = {}
     for n in names:
         if n == "climatology":
@@ -185,9 +193,10 @@ def make_models(names, categories: dict[str, list[str]], max_train_rows: int, se
         elif n == "seasonal_naive":
             out[n] = SeasonalNaive()
         elif n == "gbm_quantile":
-            out[n] = GBMQuantile(categories=dict(categories), max_train_rows=max_train_rows, seed=seed)
+            out[n] = GBMQuantile(categories=dict(categories), max_train_rows=max_train_rows, seed=seed,
+                                 features=features)
         elif n == "ridge":
-            out[n] = RidgeModel()
+            out[n] = RidgeModel(features=features)
         else:
             raise ValueError(f"unknown model {n!r}")
     return out

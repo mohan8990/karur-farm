@@ -33,6 +33,14 @@ q10/q50/q90 prices 1-9 months ahead with a loud staleness label. Read
 short, CEDA lags ~13 months, so today every planting month is beyond the tested horizon
 until you load recent Agmarknet CSVs.
 
+**Weather.** Daily rain, temperature and ET0 since 1990 (ERA5 via Open-Meteo) for the farm,
+the five core districts and Nashik become forecast features (rain anomalies, the last NE/SW
+monsoon, the IMD seasonal outlook as issued), and the backtest reports whether they
+helped. The UI has a 16-day forecast with a rule-based field advisory.
+
+**How it all fits together:** [docs/architecture.md](docs/architecture.md) (every layer,
+file, feature, model, constraint and known weakness, written from the code).
+
 ## Quickstart
 
 Requires Python 3.10+ and [uv](https://docs.astral.sh/uv/).
@@ -44,7 +52,7 @@ make test           # unit tests (offline, fixture-based)
 # --- on a machine that can reach agmarknet.ceda.ashoka.edu.in (your Mac) ---
 uv run farm ingest --dry-run           # 1. print the CEDA request plan + sample POST bodies
 uv run farm ingest -c onion --start 2024-01-01 --no-monthly   # 2. small smoke test; check row counts
-make ingest                            # 3. full CEDA pull from 2015 (+ monthly from 2006); cached, resumable
+make ingest                            # 3. full CEDA pull from 2015 (+ monthly from 2006) + weather; cached, resumable
 # 4. fill the last ~13 months by hand from Agmarknet 2.0 (captcha, see below):
 uv run farm ingest --from-csv ~/Downloads/agmarknet_export.csv --state TN
 
@@ -77,21 +85,22 @@ automatically. Delete `data/parquet/synthetic/` to be sure.
 
 | command | what it does |
 |---|---|
-| `farm ingest` (= `--source ceda`) | Pull daily district prices + arrivals from the CEDA mirror into `data/raw/ceda/` (raw JSON cache), then write `data/parquet/ceda/<commodity>.parquet`; monthly state-level history from 2006 goes to `data/parquet_long/ceda_monthly/`. Options: `--start/--end`, `-c onion`, `--sleep 0.75`, `--no-arrivals`, `--no-monthly`, `--parse-only` (re-parse the cache with no network), `--dry-run` (print the request plan). |
+| `farm ingest` (= `--source ceda`) | Pull daily district prices + arrivals from the CEDA mirror into `data/raw/ceda/` (raw JSON cache), then write `data/parquet/ceda/<commodity>.parquet`; monthly state-level history from 2006 goes to `data/parquet_long/ceda_monthly/`. Requests run on `--workers 4` threads under one global `--rate 6` requests/second token bucket, with a progress bar (requests, rows, ETA); Ctrl-C stops cleanly and the next run resumes from the cache. Also refreshes the weather history (`--no-weather` to skip). Options: `--start/--end`, `-c onion`, `--workers`, `--rate`, `--sleep` (DEPRECATED alias: rate = 1/sleep), `--no-arrivals`, `--no-monthly`, `--parse-only` (re-parse the cache with no network), `--dry-run` (print the request plan and the ETA). |
+| `farm ingest --source weather` | Only the weather history: Open-Meteo archive (ERA5) daily rain, tmax, tmin, ET0 from 1990 for every point in `config/weather_points.yaml`, in decade chunks cached under `data/raw/weather/`; writes `data/parquet/weather/<point>.parquet` and `monthly.parquet` (rain, rainy days, tmax, ET0, 1991-2020 normals, anomalies). ~35 requests the first time. |
 | `farm ingest --source agmarknet` | Prints why the agmarknet.gov.in scraper no longer works (Agmarknet 2.0 captcha) and the manual CSV path. The old scraper code is kept as legacy. |
 | `farm ingest --from-csv f.csv [--state TN] [--format auto\|agmarknet\|ceda]` | Import a file you downloaded by hand: the Agmarknet 2.0 export (including the `.xls` that is really an HTML table) or a CEDA extract. Writes to `data/parquet/csv_import/`. |
-| `farm dev-synth` | Write SYNTHETIC data. |
+| `farm dev-synth` | Write SYNTHETIC prices and SYNTHETIC weather (`data/parquet/synthetic/weather/`). Vegetable prices are coupled to weak synthetic NE monsoons by an **invented** rule so the weather features have something to find. |
 | `farm build-db` | Build `data/karur.duckdb`: table `prices` (CEDA + CSV imports, deduplicated; per-market CSV rows replace CEDA district averages for the same date/district/commodity) and, if present, `prices_monthly` (long history). |
 | `farm seasonality` | Monthly seasonal index and YoY volatility. Writes `reports/seasonality*.csv` and `seasonality.png`. |
 | `farm harvest-dist --crop small_onion --month 10` / `--all` | Harvest-window price distribution and % of years below breakeven. |
 | `farm simulate [--start 2027-06-01 --labour-cap 3 --max-share 0.4 --min-gap-days 14 --risk-aversion 0.5]` | Optimise the calendar. Writes `reports/plan.csv`, `plan_summary.json` and `calendar.png`. `--calendar my.csv` (columns `plot,crop,plant`) evaluates your own plan instead (see `config/example_calendar.csv`). |
 | `farm crops [--tier A] [--category flower] [--multi-year/--sub-annual] [--sources] [--markdown]` | Print the crop catalog. |
 | `farm simulate --include-multi-year [--max-multi-year-share 0.2]` | Let the optimiser plant multi-year crops (excluded by default). |
-| `farm backtest [--margin 0.05 --min-origins 24 --max-train-rows 60000 --max-folds N]` | Rolling-origin backtest of the forecast models + automatic, conservative model selection. Writes `reports/forecast_backtest.{parquet,md}` and `forecast_selection.json`. See [docs/accuracy.md](docs/accuracy.md). |
+| `farm backtest [--margin 0.05 --min-origins 24 --max-train-rows 60000 --max-folds N] [--no-weather] [--no-compare]` | Rolling-origin backtest of the forecast models + automatic, conservative model selection. Writes `reports/forecast_backtest.{parquet,md}`, `forecast_selection.json` and `forecast_weather_comparison.parquet`. The learned models are fitted with and without the weather features on the same rows, and the report shows both side by side; `--no-weather` makes the no-weather set the one used for selection (default: `config/forecast.yaml` `forecast.use_weather: true`). See [docs/accuracy.md](docs/accuracy.md). |
 | `farm forecast [--crop X] [--origin YYYY-MM]` | q10/q50/q90 price for every crop x scope (each local district, the local basket, `state:TN`) x horizon 1-9 from the origin, with the model the backtest chose and a STALENESS label. Writes `reports/forecast_latest.{parquet,md}`. |
 | `farm harvest-dist/simulate/refresh --method empirical\|forecast\|blend` | Harvest price model (default `blend` = 50/50 forecast + history). The forecast is used only where the harvest month is within the tested 1-9 months of the origin and a non-climatology model was chosen; otherwise history only (and the output says why). |
 | `farm report` | Write `reports/latest.md`. |
-| `farm refresh [--skip-ingest] [--skip-backtest] [--method blend] [--profile quick\|full] [--full] [--yes]` | Rebuild everything in order: incremental ingest, build-db, seasonality, backtest, forecast, harvest-dist `--all`, simulate, report. Takes every `farm simulate` flag (`--start`, `--labour-cap`, `--include-multi-year`, ...). Writes `reports/refresh_status.json`. See "Refresh workflow". |
+| `farm refresh [--skip-ingest] [--skip-backtest] [--method blend] [--profile quick\|full] [--full] [--yes] [--workers 4 --rate 6] [--no-weather-ingest]` | Rebuild everything in order: incremental ingest (CEDA + weather), build-db, seasonality, backtest, forecast, harvest-dist `--all`, simulate, report. Takes every `farm simulate` flag (`--start`, `--labour-cap`, `--include-multi-year`, ...). Writes `reports/refresh_status.json`. See "Refresh workflow". |
 | `farm status [--json]` | Print `reports/refresh_status.json`: steps, timings, row counts, data source, latest data date, warnings. |
 | `farm ui [--port 8501] [--headless]` | Launch the local Streamlit UI (needs `uv sync --extra ui`). See "Local UI". |
 
@@ -101,7 +110,7 @@ automatically. Delete `data/parquet/synthetic/` to be sure.
 
 | # | step | notes |
 |---|---|---|
-| 1 | ingest | CEDA, **incremental**: cached chunks are reused; every chunk that ends within `--recent-days` (default 400) of today is fetched again if its cache file is more than 20 h old; `--full` ignores the cache. `--skip-ingest` skips the step. |
+| 1 | ingest | CEDA, **incremental**: cached chunks are reused; every chunk that ends within `--recent-days` (default 400) of today is fetched again if its cache file is more than 20 h old; `--full` ignores the cache. Concurrent (`--workers 4`, `--rate 6` req/s global). Then the **weather** history (both profiles): closed decade chunks are reused and only the current-year chunk is fetched again (when older than 20 h); a weather failure is a warning, never fatal (`--no-weather-ingest` skips it). `--skip-ingest` skips both. |
 | 2 | build-db | `--include-synthetic auto\|yes\|no` as in `farm build-db` |
 | 3 | seasonality | all commodities |
 | 4 | backtest | rolling-origin forecast backtest + model selection (~30 s on the synthetic data; the slowest modelling step). `--skip-backtest` reuses the last `reports/forecast_selection.json` |
@@ -118,17 +127,28 @@ lag grows.
 
 **Ingest profiles** (`--profile`, default `quick`):
 
-* `quick` (~4,000 requests, ~50 min the first time, a few hundred afterwards): daily
+* `quick` (~4,000 requests, ~13 min the first time with 4 workers at <= 6 req/s - it was
+  ~50 min serially - and a few hundred afterwards): daily
   **prices only** for Karur, Dindigul, Tiruppur, Tiruchirappalli and Coimbatore x the tier A
   and B mandi-priced crops, Nashik onion, and the state-level **monthly** history (prices)
   for every crop.
-* `full` (~17,500 requests, ~3.6 h at 0.75 s/request): everything `farm ingest` plans
+* `full` (~17,500 requests, ~1 h with the defaults; ~3.6 h serially): everything `farm ingest` plans
   (13 districts, arrivals, supplementary series). It prints the request count and ETA and
   asks before starting unless `--yes`.
 
 Both profiles share the raw cache. Each `data/parquet/ceda/<commodity>.parquet` is
 rebuilt from **every** cached chunk, so a quick refresh does not drop districts that an
 earlier full ingest fetched.
+
+**Concurrency and politeness.** Every live request takes a token from ONE bucket shared by
+all workers, so `--rate` is the hard ceiling on what CEDA sees, whatever `--workers` is;
+`--workers` only hides network latency. The dry-run ETA assumes ~0.8 s per request, so 4
+workers can do ~5 req/s and the 6 req/s cap is not binding. Each request retries 4 times
+with exponential backoff (3, 6, 12, 24 s), also on HTTP 429. If CEDA starts answering 429
+or 5xx, lower `--rate` (e.g. `--rate 2`). Cache files are written atomically (temp file +
+rename), Parquet is written only after every fetch finished, and Ctrl-C (exit code 130)
+records `"interrupted": true` in `data/raw/ceda/last_ingest.json`; re-run the same command
+to resume. `--sleep S` still works but is deprecated (it sets `--rate 1/S`).
 
 **No network.** Before fetching, `farm refresh` makes one request to the CEDA host. If it
 cannot connect, the ingest step is marked `error`, the rest of the pipeline rebuilds the
@@ -153,7 +173,9 @@ uv run farm ui          # or: make ui  ->  http://localhost:8501
 The UI runs locally on the same DuckDB and reports, and works with the synthetic data out of
 the box. Pages (sidebar):
 
-1. **Overview**: data source banner (a large red SYNTHETIC warning when applicable), the last
+1. **Overview**: data source banner (a large red SYNTHETIC warning when applicable), a
+   one-line current-season rain anomaly at the farm point (e.g. "NE monsoon 01 Oct - 07 Dec:
+   312 mm vs normal 400 mm, 22% below normal"), the last
    refresh status and warnings, buttons for *Run refresh (skip ingest)* and *Run refresh (quick
    ingest)* (the same code as `farm refresh`, with the log shown), and the recommended
    calendar's expected margin, p10, P(loss) and crop mix.
@@ -176,12 +198,22 @@ the box. Pages (sidebar):
 5. **Forecast**: crop and scope; 3 years of history plus the q10-q90 fan for the 9 months
    after the origin; the staleness banner; the crop's backtest table (model x horizon ->
    skill, MAPE, coverage; `*` = chosen model) and its verdict.
-6. **Planting calendar**: Gantt chart (plot x time, coloured by crop) with the labour load
+6. **Weather**: the Open-Meteo 16-day forecast for the farm point, fetched when the page
+   opens and cached for 3 hours (offline: the last cached forecast, labelled stale, or a
+   clear message). Chart of daily rain (with probability), ET0 and tmax/tmin, and a
+   **rule-based field advisory, labelled as simple rules**: >= 20 mm in the next 3 days ->
+   hold transplanting/sowing and spraying; >= 5 dry days with ET0 > 5 mm/day -> irrigation
+   likely needed, with the ET0-minus-rain deficit in mm; tmax >= 38 deg C -> heat stress for
+   tomato/chilli flowering; max wind >= 25 km/h -> spray drift. Below: the last 90 days of
+   rain at the farm point vs the 1991-2020 normal (daily bars, cumulative actual vs normal,
+   deficit/surplus) and the monthly anomaly for 24 months. Thresholds are in
+   `farm/ui/helpers.py` (`ADVISORY_RULES`).
+7. **Planting calendar**: Gantt chart (plot x time, coloured by crop) with the labour load
    beneath, the plot -> crop -> dates -> margin table, a form to re-run the optimiser
    (max share, labour cap, multi-year, stagger days, risk aversion, restarts), CSV downloads,
    and an upload box to score your own `--calendar` CSV. A re-run plan is not saved until you
    click *Save as current plan*.
-7. **Plots**: editable `config/plots.yaml` (id, acres, soil, water source, notes) with Save.
+8. **Plots**: editable `config/plots.yaml` (id, acres, soil, water source, notes) with Save.
    The header comment and `water_sources` are kept; comments between plot lines are not.
 
 ## Crop catalog
@@ -336,6 +368,9 @@ The model cannot see these markets; a conversation is worth more than the simula
 ```
 config/
   ceda_ids.yaml        CEDA state/district/commodity IDs used by the primary ingest (UNVERIFIED)
+  weather_points.yaml  farm + district centroids + Nashik for the weather history; district -> point map
+  outlook.yaml         IMD seasonal monsoon outlooks AS ISSUED, 2016-2026, with source URLs
+  forecast.yaml        forecast.use_weather switch
   agmarknet_ids.yaml   Agmarknet commodity IDs + labels, used to map CSV exports (UNVERIFIED)
   markets.yaml         target mandis + name aliases + benchmark onion markets
   crops.yaml           62-crop catalog: agronomy, costs, tiers, price sources (mostly PLACEHOLDERS)
@@ -343,18 +378,22 @@ config/
 farm/
   cli.py               typer entrypoint `farm`
   config.py schema.py db.py
-  ingest/ceda.py       PRIMARY: CEDA JSON API client, year chunks, cache, 500-row split, normaliser
+  ingest/ceda.py       PRIMARY: CEDA JSON API client, year chunks, cache, 500-row split, normaliser,
+                       thread pool + global token-bucket rate limit, atomic cache writes
+  ingest/weather.py    Open-Meteo archive (ERA5) history + monthly anomalies; 16-day forecast
   ingest/agmarknet.py  HTML-grid parser (used by --from-csv) + LEGACY non-functional scraper
   ingest/csv_import.py Agmarknet 2.0 export / CEDA CSV importer
-  ingest/synth.py      synthetic generator (dev only)
+  ingest/synth.py      synthetic prices + weather generator (dev only; invented weather coupling)
   analysis/seasonality.py harvest_dist.py simulate.py report.py
-  forecast/            monthly forecasting: series.py (panel), features.py (ALL features),
+  forecast/            monthly forecasting: series.py (panel), features.py (ALL features, incl.
+                       weather), outlook.py (IMD outlook lookup),
                        models.py, backtest.py (rolling origin + selection), predict.py
                        (`farm forecast`, staleness), integrate.py (blend into harvest-dist/simulate)
   pipeline.py          `farm refresh` steps + reports/refresh_status.json
   ui/app.py            Streamlit UI (`farm ui`); ui/helpers.py = its tested data helpers
 tests/                 pytest + hand-written HTML/CSV/JSON fixtures
 docs/accuracy.md       what "accurate" means, how to read the backtest, limits and levers
+docs/architecture.md   the whole system, layer by layer, written from the code
 data/manual/           committed annual price series for crops with no mandi data (Rs/kg) and
                        price-floor series (paddy_msp.csv, Rs/quintal)
 data/                  (gitignored) raw/, parquet/, parquet_long/, karur.duckdb
@@ -378,11 +417,12 @@ every source joins the same way. `market` holds the canonical name from `markets
   and supplementary series (e.g. commodity 456 "Kalihari" = gloriosa, at all-India
   `state_id 0`, Madhya Pradesh and Tamil Nadu). Raw JSON is cached per request under
   `data/raw/ceda/` (re-runs are idempotent; closed chunks are never refetched), requests
-  are spaced 0.75 s apart with 4 retries and backoff, and row counts are logged per chunk. A
+  go through a global token bucket (default 6 requests/second across 4 worker threads) with
+  4 retries and exponential backoff, and row counts are logged per chunk. A
   chunk that returns exactly 500 rows may have hit a row cap: the ingest warns and splits
   it in half. Rows are stored as market `"<district> (all markets)"`, `variety = ""`,
   `grade = "ceda:<commodity id>"`, `source = "ceda"`.
-  * **Size.** The full plan is ~17,500 requests (~3.5 h at 0.75 s/request, mostly the
+  * **Size.** The full plan is ~17,500 requests (~1 h with the defaults, ~3.6 h serially; mostly the
     daily district series for ~45 commodities x 13 districts x 12 years x prices+arrivals).
     It is resumable (cache); `--no-arrivals` halves it and `-c onion -c tomato` limits it.
   * **13-month lag.** The newest CEDA date seen was 2025-10-30 (checked 2026-12-09).
@@ -395,6 +435,18 @@ every source joins the same way. `market` holds the canonical name from `markets
     "Sambar" variety, the small-onion model is priced off the mixed series. Treat the
     small-onion results as indicative and check them against Oddanchatram small-onion
     quotes.
+* **Open-Meteo** (`archive-api.open-meteo.com`, `api.open-meteo.com`): free, no key.
+  The archive API serves ERA5 reanalysis (~25 km grid, ~5 days behind real time) and is the
+  weather history; the forecast API serves the 16-day forecast on the Weather page. Points
+  and district centroids are in `config/weather_points.yaml`; series of districts with no
+  point there (Erode, Namakkal, Perambalur, ...), the `local` basket and `state:TN` use the
+  farm point. Open-Meteo asks non-commercial users to stay under 10,000 calls/day; a full
+  weather ingest is ~35.
+* **IMD seasonal outlooks** (`config/outlook.yaml`): the NE monsoon outlook for South
+  Peninsular India (issued end-Sep/early Oct) and the April all-India SW monsoon forecast,
+  2016-2026, entered by hand with source URLs. Three NE entries are not IMD's own national
+  release (2016: RMC Chennai; 2019, 2020: the IMD-hosted SASCOF consensus). Update it each
+  April and October.
 * **Agmarknet 2.0** (`agmarknet.gov.in`) is now a React app whose every report form needs an
   image captcha; the old `SearchCmmMkt.aspx` endpoint is gone. The repo does **not** try to
   bypass the captcha. Use it by hand for the months CEDA does not have yet: solve the
@@ -407,8 +459,10 @@ every source joins the same way. `market` holds the canonical name from `markets
   commodity, variety, grade, source); `grade` is in the key because a crop can map to
   several CEDA commodity ids (bhindi = 85 + 155), each stored as its own row.
 
-> **NETWORK CAVEAT.** This repository was built in a sandbox that **cannot reach** either
-> site. The CEDA API shape was captured in a browser, but **the ingest code has not run
+> **NETWORK CAVEAT.** This repository was built in a sandbox that **cannot reach** CEDA,
+> Agmarknet or Open-Meteo. Open-Meteo parsing is tested only with the JSON fixtures in
+> `tests/fixtures/openmeteo_*.json` (shape from Open-Meteo's documentation), and the
+> concurrent CEDA fetch only with fake clients. The CEDA notes: The CEDA API shape was captured in a browser, but **the ingest code has not run
 > against the live service**; parsing, chunking and the 500-row split are tested only with
 > JSON fixtures in `tests/fixtures/ceda_*.json`. Start with `farm ingest --dry-run` and a
 > one-commodity smoke test, and check `data/raw/ceda/last_ingest.json` (row counts,
@@ -457,6 +511,10 @@ every source joins the same way. `market` holds the canonical name from `markets
 * Forecasts: blended in only where backtested (see [docs/accuracy.md](docs/accuracy.md));
   with the CEDA lag that is currently nowhere, so the historical distribution (no trend)
   still drives the plan.
+* Weather features (rain/temperature/ET0 anomalies, last NE and SW monsoon, IMD outlook) are
+  inputs to the learned forecast models only; they reach the plan only through the
+  backtested forecast (and so, with today's CEDA lag, not at all). The simulator does not
+  model yield response to rain.
 * Not modelled yet: water budget per well or pump, pests and disease, own-supply price
   impact, discounting of multi-year cash flows (margins are
   undiscounted sums; the report also shows an annual-equivalent margin).
@@ -465,7 +523,8 @@ every source joins the same way. `market` holds the canonical name from `markets
 
 1. **Leading-indicator overlay** on the historical distribution: Lasalgaon/Pimpalgaon onion
    arrivals and price momentum, sowing-area reports (state agriculture department and
-   MoA&FW weekly kharif/rabi sowing), IMD district rainfall anomalies, reservoir levels
+   MoA&FW weekly kharif/rabi sowing), ~~IMD district rainfall anomalies~~ (done as ERA5
+   anomalies + IMD outlooks; IMD gridded rainfall is still unused), reservoir levels
    (CWC bulletins, Mettur/Amaravathi), and DGFT export-policy flags (onion export bans and
    minimum export prices). Use these to re-weight historical years (analogue years) rather
    than to produce a point forecast.

@@ -1,0 +1,7 @@
+# Forecast settings (farm backtest / farm forecast / farm refresh).
+forecast:
+  # Add the weather block (rain / temperature / ET0 anomalies at the series' weather point,
+  # last completed NE and SW monsoon, Nashik rain for onion, IMD outlook as issued) to the
+  # learned models' inputs. `farm backtest --no-weather` overrides this for one run.
+  # The backtest always also scores the other setting so the report can compare them.
+  use_weather: true

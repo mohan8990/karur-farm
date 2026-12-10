@@ -20,12 +20,18 @@ def _norm_sql(col: str) -> str:
     return f"regexp_replace(lower(coalesce({col}, '')), '[^a-z0-9]', '', 'g')"
 
 
+#: directories under data/parquet/ that are not price sources (weather history)
+NON_PRICE_DIRS = {"weather"}
+
+
 def parquet_sources(paths: Paths) -> dict[str, list[str]]:
-    """{source_dir: [parquet files]} under data/parquet/."""
+    """{source_dir: [parquet files]} under data/parquet/ (top level of each directory only,
+    so data/parquet/synthetic/weather/ is not read as prices; data/parquet/weather/ is
+    skipped explicitly)."""
     out: dict[str, list[str]] = {}
     if not paths.parquet.exists():
         return out
-    for d in sorted(p for p in paths.parquet.iterdir() if p.is_dir()):
+    for d in sorted(p for p in paths.parquet.iterdir() if p.is_dir() and p.name not in NON_PRICE_DIRS):
         files = sorted(str(f) for f in d.glob("*.parquet"))
         if files:
             out[d.name] = files

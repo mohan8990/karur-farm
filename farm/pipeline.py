@@ -3,7 +3,9 @@
 Steps, in order (each timed and recorded in ``reports/refresh_status.json``):
 
 1. ingest       CEDA, incremental (cached chunks are reused; chunks ending within
-                ``recent_days`` of today are fetched again; ``full_refetch`` ignores the cache)
+                ``recent_days`` of today are fetched again; ``full_refetch`` ignores the cache),
+                concurrent (``workers`` threads, ``rate`` req/s global); then the Open-Meteo
+                weather history (current-year chunk only; a failure is a warning)
 2. build-db     data/karur.duckdb
 3. seasonality  reports/seasonality*.csv + seasonality.png
 4. backtest     rolling-origin forecast backtest + model selection:
@@ -96,7 +98,11 @@ class RefreshOptions:
     full_refetch: bool = False          # ignore the raw cache entirely
     ingest_start: date = date(2015, 1, 1)
     ingest_end: Optional[date] = None   # default today
-    sleep_s: float = 0.75
+    rate: Optional[float] = None        # CEDA requests/second across all workers (default 6)
+    workers: int = 4                    # CEDA fetch threads
+    sleep_s: Optional[float] = None     # DEPRECATED: --sleep; rate = 1/sleep when rate is unset
+    weather: bool = True                # also refresh Open-Meteo weather history (current year)
+    show_progress: bool = False         # rich progress bar for the CEDA fetch (CLI)
     recent_days: Optional[int] = None   # default ceda.REFRESH_RECENT_DAYS
     include_synthetic: str = "auto"
     skip_backtest: bool = False         # keep reports/forecast_selection.json from the last run
@@ -129,19 +135,45 @@ def step_seasonality(paths: Paths, data=None, commodities: list[str] | None = No
                       str(paths.reports / "seasonality_summary.csv"), str(png)]}
 
 
-def step_backtest(paths: Paths, data=None, cfg=None, log: Log = lambda m: None) -> dict:
-    """Rolling-origin backtest of every forecast model + automatic model selection."""
-    from farm.forecast.backtest import BacktestConfig, headline, run_backtest, write_reports
+def commodity_categories(paths: Paths) -> dict[str, str]:
+    """commodity key -> crop category (first crop that uses it), for report grouping."""
+    out: dict[str, str] = {}
+    for c in load_crops(paths.config / "crops.yaml").crops.values():
+        if c.commodity and c.commodity not in out:
+            out[c.commodity] = c.category
+    return out
+
+
+def step_backtest(paths: Paths, data=None, cfg=None, log: Log = lambda m: None,
+                  use_weather: bool | None = None) -> dict:
+    """Rolling-origin backtest of every forecast model + automatic model selection.
+
+    ``use_weather`` (default: config/forecast.yaml ``forecast.use_weather``) picks the
+    feature set used for selection; the other set is scored too for the comparison."""
+    from dataclasses import replace as dc_replace
+
+    from farm.config import load_forecast_settings
+    from farm.forecast.backtest import BacktestConfig, headline, run_backtest, weather_headline, write_reports
+    from farm.forecast.features import load_weather_inputs
     from farm.forecast.series import build_panel
     data = data or load_prices(paths)
     panel, bench = build_panel(paths, data)
-    res = run_backtest(panel, bench, cfg or BacktestConfig(), log=log)
-    files = write_reports(res, paths.reports, data.is_synthetic)
+    cfg = cfg or BacktestConfig()
+    if use_weather is None:
+        use_weather = load_forecast_settings(paths).use_weather if cfg.use_weather else False
+    cfg = dc_replace(cfg, use_weather=use_weather)
+    wx = load_weather_inputs(paths)
+    res = run_backtest(panel, bench, cfg, log=log, weather=wx)
+    cats = commodity_categories(paths)
+    files = write_reports(res, paths.reports, data.is_synthetic, cats)
     hl = headline(res)
     winners = {int(h): hl[h].idxmax() for h in hl.columns} if not hl.empty else {}
     return {"series": int(panel.groupby(["commodity", "scope"]).ngroups) if len(panel) else 0,
             "folds": len(res.folds), "backtest_seconds": res.seconds,
             "rows_scored": int(len(res.preds)), "winner_by_horizon": winners,
+            "use_weather": use_weather, "weather_source": res.weather_source,
+            "weather_coverage": res.weather_coverage,
+            "weather_headline": weather_headline(res.weather_comparison, cats)[:3],
             "files": [str(f) for f in files], "result": res}
 
 
@@ -152,9 +184,10 @@ def step_forecast(paths: Paths, data=None, origin: str | None = None,
     from farm.forecast.series import build_panel
     data = data or load_prices(paths)
     cfg = load_crops(paths.config / "crops.yaml")
+    from farm.forecast.features import load_weather_inputs
     panel, bench = build_panel(paths, data)
     sel = load_selection(paths.reports)
-    res = run_forecast(panel, bench, cfg, sel, origin=origin, crops=crops)
+    res = run_forecast(panel, bench, cfg, sel, origin=origin, crops=crops, weather=load_weather_inputs(paths))
     files = write_forecast(res, paths.reports, data.is_synthetic)
     t = res.table
     fo = t[t["kind"] == "from_origin"] if len(t) else t
@@ -230,28 +263,49 @@ def step_ingest(paths: Paths, opts: RefreshOptions, log: Log,
                            else C.REFRESH_RECENT_DAYS, max_age_hours=20.0, force=opts.full_refetch)
     full_plan = C.plan_profile(cc, paths, "full", opts.ingest_start, end)
     scope_keys = {s for s in C.plan_profile(cc, paths, opts.profile, opts.ingest_start, end)}
+    rate = C.rate_from_args(opts.rate, opts.sleep_s)
     kw = dict(specs=full_plan, fetch_scope=lambda s: s in scope_keys, policy=policy,
-              sleep_s=opts.sleep_s, today=today)
+              rate=rate, workers=opts.workers, today=today)
     plan = C.run_ingest(paths, opts.ingest_start, end, dry_run=True, progress=lambda m: None, **kw)
     n = plan["requests_not_cached"]
     log(f"profile {opts.profile}: {plan['requests']:,} requests in scope, {n:,} to fetch "
-        f"(ETA ~{plan['estimated_minutes']} min at {opts.sleep_s}s/request)"
+        f"(ETA ~{plan['estimated_minutes']} min with {opts.workers} workers at <= {rate:g} req/s; "
+        f"serial ~{plan['estimated_minutes_serial']} min)"
         + (" [--full: ignoring cache]" if opts.full_refetch else ""))
     log("  " + ", ".join(f"{k}: {v:,}" for k, v in sorted(plan["by_endpoint"].items())))
     if n and opts.profile == "full" and confirm is not None and not confirm(plan):
         return {"status": "skipped", "reason": "not confirmed", "plan": plan}
     if n and client is None:
         C.preflight(cc.base_url)
-    summary = C.run_ingest(paths, opts.ingest_start, end, client=client, progress=None, **kw)
+    summary = C.run_ingest(paths, opts.ingest_start, end, client=client, progress=None,
+                           show_progress=opts.show_progress, **kw)
     stats = summary.get("stats", {})
     log(f"fetched {stats.get('fetched', 0):,}, cached {stats.get('cached', 0):,}, "
         f"failed {stats.get('failed', 0):,}, rows {stats.get('rows', 0):,}")
     return {"status": "ok", "plan": {k: plan[k] for k in ("requests", "requests_not_cached",
-                                                          "estimated_minutes")},
+                                                          "estimated_minutes", "estimated_minutes_serial",
+                                                          "workers", "rate_per_s")},
+            "fetch_seconds": summary.get("seconds"),
             "stats": {k: v for k, v in stats.items() if k != "capped_chunks"},
             "capped_chunks": len(stats.get("capped_chunks", [])),
             "rows_daily": sum(summary.get("rows", {}).values()),
             "rows_monthly": sum(summary.get("rows_monthly", {}).values())}
+
+
+def step_weather(paths: Paths, opts: RefreshOptions, log: Log, client=None) -> dict:
+    """Incremental Open-Meteo archive ingest (both profiles; ~7 points x 5 chunks).
+    Closed decade chunks are reused; the current-year chunk is fetched again when its
+    cache is older than 20 h. ``--full`` refetches everything."""
+    from farm.ingest import weather as W
+    plan = W.plan(paths, force=opts.full_refetch)
+    n = sum(r["fetch"] for r in plan)
+    log(f"weather: {len(plan)} Open-Meteo archive chunks, {n} to fetch")
+    if n and client is None:
+        W.preflight()
+    s = W.run_weather_ingest(paths, client=client, force=opts.full_refetch, log_fn=log)
+    return {"status": "ok" if not s["failed"] else "partial", **{k: s[k] for k in
+            ("requests", "requests_to_fetch", "fetched", "cached", "failed")},
+            "points": {k: v["last"] for k, v in s["points"].items()}}
 
 
 # --------------------------------------------------------------------------
@@ -314,7 +368,8 @@ def _jsonable(d: dict) -> dict:
 
 
 def run_refresh(paths: Paths, opts: RefreshOptions, log: Log = print,
-                confirm: Callable[[dict], bool] | None = None, client=None) -> dict:
+                confirm: Callable[[dict], bool] | None = None, client=None,
+                weather_client=None) -> dict:
     """Run every step, write reports/refresh_status.json and return it.
 
     A failed ingest (e.g. no network) is recorded as a warning and the model is rebuilt
@@ -371,6 +426,17 @@ def run_refresh(paths: Paths, opts: RefreshOptions, log: Log = print,
                     warn.append(f"ingest: {st['failed']} request(s) failed; re-run `farm refresh` to retry")
                 if r.get("capped_chunks"):
                     warn.append(f"ingest: {r['capped_chunks']} chunk(s) hit the 500-row cap and were split")
+            if opts.weather:
+                try:
+                    wr = step_weather(paths, opts, log, weather_client)
+                except Exception as exc:  # noqa: BLE001 - weather is optional
+                    wr = {"status": "error", "error": f"{type(exc).__name__}: {exc}"}
+                status["weather_ingest"] = wr
+                log(f"     weather: {wr['status']}" + (f" - {wr['error']}" if wr.get("error") else ""))
+                if wr["status"] == "error":
+                    warn.append(f"weather ingest failed ({wr['error']}); weather features use the data on disk")
+                elif wr.get("failed"):
+                    warn.append(f"weather ingest: {wr['failed']} chunk(s) failed; re-run to retry")
         run(2, "build-db", lambda: step_build_db(paths, opts.include_synthetic))
         data = load_prices(paths)
         run(3, "seasonality", lambda: step_seasonality(paths, data))

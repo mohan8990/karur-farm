@@ -649,3 +649,142 @@ def default_horizon_start(summary: dict) -> date:
         from farm.pipeline import default_plan_start
         return default_plan_start()
 
+
+
+# --------------------------------------------------------------------------
+# Weather page (16-day forecast advisory, rain vs normal)
+# --------------------------------------------------------------------------
+
+#: thresholds of the rule-based field advisory (simple rules, not agronomic advice)
+ADVISORY_RULES = {
+    "heavy_rain_mm_3d": 20.0,      # >= this much rain in the next 3 days -> hold sowing/spraying
+    "dry_day_mm": 2.5,             # a day with less rain than this is "dry" (IMD rainy-day threshold)
+    "dry_spell_days": 5,           # >= this many consecutive dry days ...
+    "dry_spell_et0": 5.0,          # ... with mean ET0 above this (mm/day) -> irrigation likely
+    "heat_tmax": 38.0,             # tmax >= this -> heat stress at flowering
+    "spray_wind_kmh": 25.0,        # daily max wind >= this -> avoid spraying that day
+}
+
+
+def _dates(days: pd.Series) -> str:
+    d = pd.to_datetime(days)
+    if len(d) == 0:
+        return ""
+    if len(d) <= 3:
+        return ", ".join(f"{x:%d %b}" for x in d)
+    return f"{d.iloc[0]:%d %b}-{d.iloc[-1]:%d %b}"
+
+
+def field_advisory(fc: pd.DataFrame, rules: dict | None = None) -> list[dict]:
+    """Simple rule-based advisory from the 16-day forecast (columns date, rain_mm, tmax,
+    tmin, et0, rain_prob, wind_max). Returns [{level, rule, message}]; level is
+    "warning" or "info". These are rules of thumb, labelled as such in the UI."""
+    r = {**ADVISORY_RULES, **(rules or {})}
+    out: list[dict] = []
+    if fc is None or fc.empty:
+        return out
+    f = fc.sort_values("date").reset_index(drop=True)
+    rain = f["rain_mm"].fillna(0.0)
+    r3 = float(rain.head(3).sum())
+    if r3 >= r["heavy_rain_mm_3d"]:
+        out.append({"level": "warning", "rule": "heavy_rain",
+                    "message": f"{r3:.0f} mm of rain expected in the next 3 days "
+                               f"(>= {r['heavy_rain_mm_3d']:.0f} mm): hold transplanting/sowing and spraying."})
+    dry = (rain < r["dry_day_mm"]).to_numpy()
+    best: tuple[int, int] | None = None
+    i = 0
+    while i < len(dry):
+        if dry[i]:
+            j = i
+            while j + 1 < len(dry) and dry[j + 1]:
+                j += 1
+            if best is None or j - i > best[1] - best[0]:
+                best = (i, j)
+            i = j + 1
+        else:
+            i += 1
+    if best is not None and best[1] - best[0] + 1 >= r["dry_spell_days"]:
+        s = f.iloc[best[0]:best[1] + 1]
+        et0 = s["et0"].astype(float)
+        if et0.notna().any() and et0.mean() > r["dry_spell_et0"]:
+            deficit = float((et0.fillna(et0.mean()) - s["rain_mm"].fillna(0.0)).clip(lower=0).sum())
+            out.append({"level": "warning", "rule": "dry_spell",
+                        "message": f"{len(s)} dry days ({_dates(s['date'])}) with ET0 averaging "
+                                   f"{et0.mean():.1f} mm/day: irrigation likely needed; ~{deficit:.0f} mm "
+                                   "deficit over the spell (reference ET0 minus rain; scale by your crop "
+                                   "coefficient)."})
+    hot = f[f["tmax"] >= r["heat_tmax"]]
+    if len(hot):
+        out.append({"level": "warning", "rule": "heat",
+                    "message": f"tmax >= {r['heat_tmax']:.0f} deg C on {_dates(hot['date'])} (peak "
+                               f"{hot['tmax'].max():.1f}): heat stress risk for tomato/chilli flowering "
+                               "(flower drop); irrigate in the evening, avoid transplanting those days."})
+    if "wind_max" in f:
+        windy = f[f["wind_max"] >= r["spray_wind_kmh"]]
+        if len(windy):
+            out.append({"level": "info", "rule": "wind",
+                        "message": f"max wind >= {r['spray_wind_kmh']:.0f} km/h on {_dates(windy['date'])}: "
+                                   "spray drift likely; spray early morning or on other days."})
+    if not out:
+        out.append({"level": "info", "rule": "none",
+                    "message": "No rule triggered: no heavy rain in the next 3 days, no long hot dry spell, "
+                               f"no day >= {r['heat_tmax']:.0f} deg C."})
+    return out
+
+
+def rain_vs_normal(daily: pd.DataFrame, monthly: pd.DataFrame, point: str, days: int = 90,
+                   end: date | None = None) -> pd.DataFrame:
+    """Last ``days`` days of actual rain at ``point`` vs the 1991-2020 normal (monthly normal
+    spread evenly over the month's days): date, rain_mm, normal_mm, cum_rain, cum_normal.
+    ``end`` defaults to the last day with rain data (ERA5 lags ~5 days)."""
+    from farm.ingest.weather import daily_normal
+    d = daily.dropna(subset=["rain_mm"])
+    if d.empty:
+        return pd.DataFrame(columns=["date", "rain_mm", "normal_mm", "cum_rain", "cum_normal"])
+    end_ts = pd.Timestamp(end) if end is not None else d["date"].max()
+    start = end_ts - pd.Timedelta(days=days - 1)
+    w = d[(d["date"] >= start) & (d["date"] <= end_ts)][["date", "rain_mm"]].reset_index(drop=True)
+    w["normal_mm"] = daily_normal(monthly, point, pd.DatetimeIndex(w["date"])).to_numpy()
+    w["cum_rain"] = w["rain_mm"].cumsum()
+    w["cum_normal"] = w["normal_mm"].cumsum()
+    return w
+
+
+SEASONS = {10: "NE monsoon (Oct-Dec)", 11: "NE monsoon (Oct-Dec)", 12: "NE monsoon (Oct-Dec)",
+           1: "winter (Jan-Feb)", 2: "winter (Jan-Feb)", 3: "summer (Mar-May)", 4: "summer (Mar-May)",
+           5: "summer (Mar-May)", 6: "SW monsoon (Jun-Sep)", 7: "SW monsoon (Jun-Sep)",
+           8: "SW monsoon (Jun-Sep)", 9: "SW monsoon (Jun-Sep)"}
+_SEASON_START = {10: 10, 11: 10, 12: 10, 1: 1, 2: 1, 3: 3, 4: 3, 5: 3, 6: 6, 7: 6, 8: 6, 9: 6}
+
+
+def season_anomaly(daily: pd.DataFrame, monthly: pd.DataFrame, point: str,
+                   end: date | None = None) -> dict | None:
+    """Season-to-date rain vs normal at ``point`` for the season containing ``end``
+    (default: last day with data). Returns {season, start, end, rain_mm, normal_mm, pct,
+    anom} or None without data. ``pct`` = rain / normal - 1."""
+    from farm.ingest.weather import daily_normal
+    d = daily.dropna(subset=["rain_mm"])
+    if d.empty or monthly is None or monthly.empty:
+        return None
+    end_ts = pd.Timestamp(end) if end is not None else d["date"].max()
+    sm = _SEASON_START[end_ts.month]
+    start = pd.Timestamp(end_ts.year, sm, 1)
+    w = d[(d["date"] >= start) & (d["date"] <= end_ts)]
+    if w.empty:
+        return None
+    rain = float(w["rain_mm"].sum())
+    normal = float(np.nansum(daily_normal(monthly, point, pd.DatetimeIndex(w["date"])).to_numpy()))
+    return {"season": SEASONS[end_ts.month], "start": start.date(), "end": end_ts.date(),
+            "rain_mm": rain, "normal_mm": normal, "pct": rain / normal - 1 if normal > 0 else float("nan"),
+            "anom": float(np.log((rain + 1) / (normal + 1)))}
+
+
+def season_line(s: dict | None, source: str) -> str:
+    """One-liner for the Overview page."""
+    if not s:
+        return "Current season rain: no weather history on disk (run `farm ingest` or `farm dev-synth`)."
+    tag = " - SYNTHETIC weather" if source == "synthetic" else " (ERA5 via Open-Meteo)"
+    word = "above" if s["pct"] >= 0 else "below"
+    return (f"Current season at the farm, {s['season']} {s['start']:%d %b} - {s['end']:%d %b %Y}: "
+            f"{s['rain_mm']:.0f} mm vs normal {s['normal_mm']:.0f} mm ({abs(s['pct']):.0%} {word} normal)"
+            f"{tag}.")

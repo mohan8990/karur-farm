@@ -27,7 +27,8 @@ import pandas as pd
 
 from farm.forecast import BEYOND_LABEL, HORIZONS, LEARNED, MAX_H, MODELS
 from farm.forecast.backtest import categories
-from farm.forecast.features import attach_seasonal_index, build_rows, seasonal_index_table
+from farm.forecast.features import (WeatherInputs, attach_seasonal_index, build_rows, numeric_features,
+                                    seasonal_index_table)
 from farm.forecast.models import QCOLS, make_models
 
 FORECAST_FILE = "forecast_latest.parquet"
@@ -74,8 +75,12 @@ class ForecastResult:
 
 def run_forecast(panel: pd.DataFrame, bench: pd.DataFrame | None, cfg, selection: dict | None,
                  origin: str | pd.Timestamp | None = None, crops: list[str] | None = None,
-                 today: date | None = None, max_train_rows: int = 60_000) -> ForecastResult:
-    """Fit the needed models on all data up to ``origin`` and forecast."""
+                 today: date | None = None, max_train_rows: int = 60_000,
+                 weather: WeatherInputs | None = None, use_weather: bool | None = None) -> ForecastResult:
+    """Fit the needed models on all data up to ``origin`` and forecast.
+
+    The learned models use the feature set the backtest selected them with
+    (``selection["config"]["use_weather"]``) unless ``use_weather`` is given."""
     today = today or date.today()
     if panel.empty:
         raise ValueError("no monthly price series - run `farm build-db` first")
@@ -85,7 +90,13 @@ def run_forecast(panel: pd.DataFrame, bench: pd.DataFrame | None, cfg, selection
         raise ValueError(f"--origin {origin_ts:%Y-%m} is after the last month with data ({data_last:%Y-%m})")
     p = panel[panel["month"] <= origin_ts]
     lag = months_between(origin_ts, today)
-    rows = build_rows(p, bench, HORIZONS)
+    if use_weather is None:
+        use_weather = bool(((selection or {}).get("config") or {}).get("use_weather", True))
+    if weather is not None:              # weather known by the origin month only
+        weather = WeatherInputs(weather.monthly[weather.monthly["month"] <= origin_ts]
+                                if weather.monthly is not None and len(weather.monthly) else weather.monthly,
+                                weather.point_for_scope, weather.bench_point, weather.outlook, weather.source)
+    rows = build_rows(p, bench, HORIZONS, weather=weather)
     rows = attach_seasonal_index(rows, seasonal_index_table(p))
     # each series forecasts from its own last observed month <= origin
     last = rows.groupby(["commodity", "scope"])["origin"].transform("max")
@@ -95,7 +106,7 @@ def run_forecast(panel: pd.DataFrame, bench: pd.DataFrame | None, cfg, selection
     need = {selected_model(selection, c, h)[0] for c in fc_rows["commodity"].unique() for h in HORIZONS}
     need |= {"climatology"}
     need = [m for m in MODELS if m in need]
-    models = make_models(need, categories(rows), max_train_rows)
+    models = make_models(need, categories(rows), max_train_rows, features=numeric_features(use_weather))
     preds = {}
     for name, m in models.items():
         if name != "climatology" and len(train) < 200:
