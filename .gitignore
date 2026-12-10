@@ -23,3 +23,11 @@ data/parquet_long/
 config/agmarknet_ids.live.yaml
 
 .DS_Store
+
+# Web app: sources in web/, the built bundle is committed in farm/web/static/
+web/node_modules/
+web/dist/
+web/*.tsbuildinfo
+# per-run output of the web app (job logs, optimiser run history)
+reports/jobs/
+reports/plan_runs/

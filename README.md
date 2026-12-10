@@ -45,6 +45,41 @@ file, feature, model, constraint and known weakness, written from the code).
 
 Requires Python 3.10+ and [uv](https://docs.astral.sh/uv/).
 
+### Web app (start here)
+
+```bash
+make setup-web      # uv sync --extra web: fastapi + uvicorn (the built UI is committed - no Node needed)
+make synth          # optional, offline: SYNTHETIC data so every page has something to show
+make serve          # = uv run --extra web farm serve  ->  http://localhost:8787 (opens your browser)
+```
+
+`farm serve [--port 8787] [--host 127.0.0.1] [--no-browser]` runs a local FastAPI server that
+serves the React app and a JSON API over the same pipeline functions the CLI uses. Every CLI
+command is reachable from the UI, and every control has an (i) explaining what it does:
+
+| page | what it is for |
+|---|---|
+| Dashboard | data banner (SYNTHETIC in red, or real data with its age), first-run checklist with run buttons, last refresh per step with timings and warnings, plan headline numbers, this season's rain; *Refresh quick / full / re-model only*, each confirmed with the dry-run request count and ETA |
+| Data | coverage matrix (commodity x district: date range, rows), sources, cache sizes, the CEDA ingest (profile, workers, rate, cancel), Agmarknet 2.0 CSV upload with export instructions, why the archive lags ~13 months |
+| Crops | searchable catalog (English / Tamil / aliases), filters, a drawer with sources vs PLACEHOLDERS and an in-place cost/yield editor for `config/crops.yaml` (comments kept, change log in `config/crops_changes.jsonl`) |
+| Prices | multi-crop, multi-district, daily/monthly/long history, min-max band, arrivals, seasonal index, year-over-year; manual-annual and scenario crops show their tables |
+| Harvest window | crop, planting date, irrigation, method; histogram with p10/median/p90 and breakeven, the per-year evidence, margins per acre and per plot, live yield/cost overrides, which model produced it |
+| Forecast | history + q10-q90 fan, staleness banner, backtest grid (model x horizon: skill, MAPE, coverage, origins) with the chosen cells, the selection evidence, the weather on/off comparison, re-run buttons |
+| Plan | Gantt by plot with the labour load, every `farm simulate` constraint, re-run as a job, CSV downloads, score an uploaded calendar, compare the last two runs |
+| Plots | editable `config/plots.yaml` with a schematic map coloured by soil or planned crop |
+| Weather | 16-day forecast, rule-based advisory with the rules stated, 90 days of rain vs normal, season anomalies |
+| Jobs | background jobs (one at a time), live logs, cancel, every command with its defaults |
+| Settings | `config/forecast.yaml` (use_weather, margin, min_origins, horizons) and the `defaults:` block of crops.yaml, validated |
+| Help | README, docs/architecture.md, docs/accuracy.md and a plain-English glossary |
+
+Long commands run as background jobs (`POST /api/jobs`), one at a time; logs stream live and
+Cancel stops a CEDA ingest like Ctrl-C (the cache stays consistent). The API is documented at
+`http://localhost:8787/api/docs-ui`. Developing the UI needs Node 18+: `make web-dev` (Vite on
+:5173 with hot reload, API on :8787), `make web-build` rebuilds `farm/web/static/` (commit it).
+The Streamlit app (`farm ui`, "Legacy Streamlit UI" below) still works.
+
+### CLI
+
 ```bash
 make setup          # uv sync: creates .venv, installs deps + pytest
 make test           # unit tests (offline, fixture-based)
@@ -65,7 +100,7 @@ After the first full pull, one command keeps everything current (see "Refresh wo
 ```bash
 make refresh-quick      # incremental CEDA ingest (quick profile) + rebuild every model and report
 make status             # what ran, when, row counts, latest data date, warnings
-make ui                 # local web UI at http://localhost:8501
+make serve              # web app at http://localhost:8787 (the Dashboard has the same refresh buttons)
 ```
 
 ### Offline / development (synthetic data)
@@ -96,13 +131,14 @@ automatically. Delete `data/parquet/synthetic/` to be sure.
 | `farm simulate [--start 2027-06-01 --labour-cap 3 --max-share 0.4 --min-gap-days 14 --risk-aversion 0.5]` | Optimise the calendar. Writes `reports/plan.csv`, `plan_summary.json` and `calendar.png`. `--calendar my.csv` (columns `plot,crop,plant`) evaluates your own plan instead (see `config/example_calendar.csv`). |
 | `farm crops [--tier A] [--category flower] [--multi-year/--sub-annual] [--sources] [--markdown]` | Print the crop catalog. |
 | `farm simulate --include-multi-year [--max-multi-year-share 0.2]` | Let the optimiser plant multi-year crops (excluded by default). |
-| `farm backtest [--margin 0.05 --min-origins 24 --max-train-rows 60000 --max-folds N] [--no-weather] [--no-compare]` | Rolling-origin backtest of the forecast models + automatic, conservative model selection. Writes `reports/forecast_backtest.{parquet,md}`, `forecast_selection.json` and `forecast_weather_comparison.parquet`. The learned models are fitted with and without the weather features on the same rows, and the report shows both side by side; `--no-weather` makes the no-weather set the one used for selection (default: `config/forecast.yaml` `forecast.use_weather: true`). See [docs/accuracy.md](docs/accuracy.md). |
+| `farm backtest [--margin 0.05 --min-origins 24 --max-train-rows 60000 --max-folds N] [--no-weather] [--no-compare]` | Rolling-origin backtest of the forecast models + automatic, conservative model selection. Writes `reports/forecast_backtest.{parquet,md}`, `forecast_selection.json` and `forecast_weather_comparison.parquet`. The learned models are fitted with and without the weather features on the same rows, and the report shows both side by side; `--no-weather` makes the no-weather set the one used for selection (default: `config/forecast.yaml` `forecast.use_weather: true`). `--margin`/`--min-origins` default to `config/forecast.yaml` (0.05 / 24), which also sets the scored `horizons`. See [docs/accuracy.md](docs/accuracy.md). |
 | `farm forecast [--crop X] [--origin YYYY-MM]` | q10/q50/q90 price for every crop x scope (each local district, the local basket, `state:TN`) x horizon 1-9 from the origin, with the model the backtest chose and a STALENESS label. Writes `reports/forecast_latest.{parquet,md}`. |
 | `farm harvest-dist/simulate/refresh --method empirical\|forecast\|blend` | Harvest price model (default `blend` = 50/50 forecast + history). The forecast is used only where the harvest month is within the tested 1-9 months of the origin and a non-climatology model was chosen; otherwise history only (and the output says why). |
 | `farm report` | Write `reports/latest.md`. |
 | `farm refresh [--skip-ingest] [--skip-backtest] [--method blend] [--profile quick\|full] [--full] [--yes] [--workers 4 --rate 6] [--no-weather-ingest]` | Rebuild everything in order: incremental ingest (CEDA + weather), build-db, seasonality, backtest, forecast, harvest-dist `--all`, simulate, report. Takes every `farm simulate` flag (`--start`, `--labour-cap`, `--include-multi-year`, ...). Writes `reports/refresh_status.json`. See "Refresh workflow". |
 | `farm status [--json]` | Print `reports/refresh_status.json`: steps, timings, row counts, data source, latest data date, warnings. |
-| `farm ui [--port 8501] [--headless]` | Launch the local Streamlit UI (needs `uv sync --extra ui`). See "Local UI". |
+| `farm serve [--port 8787] [--host 127.0.0.1] [--no-browser]` | Launch the web app (needs `uv sync --extra web`). See "Web app". |
+| `farm ui [--port 8501] [--headless]` | LEGACY: the Streamlit UI (needs `uv sync --extra ui`). See "Legacy Streamlit UI". |
 
 ## Refresh workflow
 
@@ -163,7 +199,10 @@ rows and planting options actually used the forecast), and warnings
 (synthetic data, ingest failures, capped chunks, stale data, an unmet `--min-p10`).
 `farm status` prints it.
 
-## Local UI
+## Legacy Streamlit UI
+
+The web app (`farm serve`, see "Web app") is the primary UI. The original Streamlit app is
+kept and still works:
 
 ```bash
 uv sync --extra ui      # once: streamlit + plotly (optional dependency group)
@@ -370,7 +409,7 @@ config/
   ceda_ids.yaml        CEDA state/district/commodity IDs used by the primary ingest (UNVERIFIED)
   weather_points.yaml  farm + district centroids + Nashik for the weather history; district -> point map
   outlook.yaml         IMD seasonal monsoon outlooks AS ISSUED, 2016-2026, with source URLs
-  forecast.yaml        forecast.use_weather switch
+  forecast.yaml        forecast.use_weather switch + the backtest selection rule (margin, min_origins, horizons)
   agmarknet_ids.yaml   Agmarknet commodity IDs + labels, used to map CSV exports (UNVERIFIED)
   markets.yaml         target mandis + name aliases + benchmark onion markets
   crops.yaml           62-crop catalog: agronomy, costs, tiers, price sources (mostly PLACEHOLDERS)
@@ -390,7 +429,13 @@ farm/
                        models.py, backtest.py (rolling origin + selection), predict.py
                        (`farm forecast`, staleness), integrate.py (blend into harvest-dist/simulate)
   pipeline.py          `farm refresh` steps + reports/refresh_status.json
-  ui/app.py            Streamlit UI (`farm ui`); ui/helpers.py = its tested data helpers
+  web/                 the web app backend (`farm serve`): app.py (FastAPI routes), services.py (data
+                       for each page), commands.py (CLI commands as jobs), jobs.py (one-at-a-time
+                       runner, SSE logs, cancel), yaml_edit.py (comment-preserving config edits),
+                       static/ (the BUILT React app, committed)
+  ui/app.py            LEGACY Streamlit UI (`farm ui`); ui/helpers.py = data helpers shared by both UIs
+web/                   React + TypeScript sources of the web app (Vite, Tailwind, Recharts);
+                       `make web-build` -> farm/web/static/
 tests/                 pytest + hand-written HTML/CSV/JSON fixtures
 docs/accuracy.md       what "accurate" means, how to read the backtest, limits and levers
 docs/architecture.md   the whole system, layer by layer, written from the code

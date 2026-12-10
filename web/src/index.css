@@ -1,0 +1,84 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --background: 0 0% 97.6%;
+    --foreground: 0 0% 9.8%;
+    --card: 0 0% 100%;
+    --card-foreground: 0 0% 9.8%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 0 0% 9.8%;
+    --primary: 129 100% 27%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 120 10% 94%;
+    --secondary-foreground: 0 0% 12%;
+    --muted: 0 0% 94%;
+    --muted-foreground: 0 0% 40%;
+    --accent: 120 14% 92%;
+    --accent-foreground: 0 0% 10%;
+    --destructive: 0 70% 55%;
+    --destructive-foreground: 0 0% 100%;
+    --warn: 38 96% 52%;
+    --warn-foreground: 30 80% 18%;
+    --ok: 129 89% 36%;
+    --ok-foreground: 0 0% 100%;
+    --border: 0 0% 88%;
+    --input: 0 0% 82%;
+    --ring: 129 100% 27%;
+    --radius: 0.6rem;
+    /* chart roles (dataviz reference palette, light) */
+    --chart-surface: #ffffff;
+    --chart-ink: #191919;
+    --chart-ink-2: #666666;
+    --chart-grid: #e7e7e7;
+    --chart-axis: #c2c2c2;
+    --s1: #257de0; --s2: #f47230; --s3: #00b894; --s4: #f2a600;
+    --s5: #ee7fac; --s6: #008a17; --s7: #6a4ce2; --s8: #ec4647;
+    --critical: #dc3c3d; --good: #0aac23; --warning: #fbb315; --other: #a3a3a3;
+  }
+  .dark {
+    --background: 0 0% 4.3%;
+    --foreground: 0 0% 93.7%;
+    --card: 0 0% 9.8%;
+    --card-foreground: 0 0% 93.7%;
+    --popover: 0 0% 11%;
+    --popover-foreground: 0 0% 93.7%;
+    --primary: 129 89% 40%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 0 0% 16%;
+    --secondary-foreground: 0 0% 93%;
+    --muted: 0 0% 15%;
+    --muted-foreground: 0 0% 61%;
+    --accent: 0 0% 18%;
+    --accent-foreground: 0 0% 95%;
+    --destructive: 0 65% 52%;
+    --destructive-foreground: 0 0% 100%;
+    --warn: 38 90% 50%;
+    --warn-foreground: 38 90% 92%;
+    --ok: 129 70% 45%;
+    --ok-foreground: 0 0% 100%;
+    --border: 0 0% 20%;
+    --input: 0 0% 26%;
+    --ring: 129 70% 45%;
+    --chart-surface: #191919;
+    --chart-ink: #efefef;
+    --chart-ink-2: #9c9c9c;
+    --chart-grid: #303030;
+    --chart-axis: #474747;
+    --s1: #338ced; --s2: #e76624; --s3: #00a888; --s4: #d28e05;
+    --s5: #e24d8b; --s6: #0aac23; --s7: #9887ef; --s8: #eb6263;
+    --other: #6b6b6b;
+  }
+  * { @apply border-border; }
+  body { @apply bg-background text-foreground antialiased; font-feature-settings: "cv11"; }
+  .tabular { font-variant-numeric: tabular-nums; }
+}
+
+.recharts-cartesian-axis-tick-value { fill: var(--chart-ink-2); font-size: 11px; }
+.recharts-cartesian-grid line { stroke: var(--chart-grid); }
+.recharts-legend-item-text { color: var(--chart-ink-2) !important; font-size: 12px; }
+.recharts-default-tooltip { background: hsl(var(--popover)) !important; border-color: hsl(var(--border)) !important; border-radius: 8px; font-size: 12px; }
+.prose table { font-size: 0.85em; }
+.prose pre { white-space: pre-wrap; }

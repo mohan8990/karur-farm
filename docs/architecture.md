@@ -154,10 +154,22 @@ and share of years below breakeven, and which price model produced it. Output:
   (staleness, model choice, weather verdict).
 * `farm/pipeline.py`: `reports/refresh_status.json` (steps, timings, row counts, data source,
   latest date, warnings, weather ingest result); `farm status` prints it.
-* `farm/ui/app.py` + `farm/ui/helpers.py` (`farm ui`): Streamlit pages Overview (with a
+* `farm/web/` (`farm serve`, the primary UI): a FastAPI app. `services.py` builds each page's
+  JSON from the same functions the CLI uses (`farm.pipeline.step_*`, `farm/ui/helpers.py`,
+  `harvest_dist`, `simulate`, `forecast.predict`) and caches the price frame and configs on
+  file mtimes; `commands.py` wraps every CLI command as a background job; `jobs.py` runs one
+  job at a time (a second start is HTTP 409), captures the `log` callback plus `farm.*`
+  logging records, streams them over SSE and cancels through a `threading.Event` that the
+  CEDA fetch (`run_ingest(stop=...)`) and `run_refresh(stop=...)` honour; `yaml_edit.py`
+  edits numeric leaves of `crops.yaml` / `forecast.yaml` line by line, so comments and
+  anchors survive, re-validates with the real loader and logs to
+  `config/crops_changes.jsonl`. Optimiser runs started from the UI are kept in
+  `reports/plan_runs/` (last 20) for side-by-side comparison. The React sources are in
+  `web/` and the built bundle in `farm/web/static/` (served at `/`, SPA fallback).
+* `farm/ui/app.py` + `farm/ui/helpers.py` (`farm ui`, LEGACY): Streamlit pages Overview (with a
   current-season rain line), Crop catalog, Prices, Harvest window, Forecast, Weather
   (16-day forecast, rule-based advisory, 90-day rain vs normal), Planting calendar, Plots.
-  The helpers are plain pandas and are unit-tested without Streamlit.
+  The helpers are plain pandas and are unit-tested without Streamlit; the web app reuses them.
 
 ---
 
@@ -289,7 +301,8 @@ Per (commodity, horizon), pooled over the commodity's scopes (`choose`):
 3. otherwise the better baseline (lower pinball of climatology and seasonal_naive), unless a
    learned model has at least 24 distinct backtest origins (`--min-origins`) **and** a
    pinball at least 5% below seasonal_naive's (`--margin`) **and** beats the better
-   baseline; then the best such learned model.
+   baseline; then the best such learned model. Both thresholds (and the scored horizons)
+   default to `config/forecast.yaml`, editable on the web app's Settings page.
 
 The choice and its evidence go to `reports/forecast_selection.json`, with a plain-English
 verdict per commodity in `forecast_backtest.md`.
