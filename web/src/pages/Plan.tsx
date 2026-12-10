@@ -8,8 +8,9 @@ import { Button } from "@/components/ui/button";
 import { Input, NativeSelect } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { Badge } from "@/components/ui/badge";
-import { Banner, DataTable, EmptyState, Field, HowToRead, PageHeader, Q, Section, Stat, SyntheticNote } from "@/components/common";
+import { Banner, CropCell, DataTable, EmptyState, Field, HowToRead, PageHeader, Q, Section, Stat, SyntheticNote } from "@/components/common";
 import { Gantt } from "@/components/gantt";
+import { cropColors } from "@/lib/colors";
 
 function Metrics({ m }: { m: any }) {
   return (
@@ -167,22 +168,24 @@ function ScoreUpload() {
         <div className="space-y-4">
           <Metrics m={res.metrics} />
           <Gantt gantt={res.gantt} mix={res.mix} labour={res.labour} />
-          <DataTable rows={res.table} cols={planCols} />
+          <DataTable rows={res.table} cols={planColsFor(cropColors([...res.mix].sort((a: any, b: any) => b.acres - a.acres).map((m: any) => m.crop)))} />
         </div>
       )}
     </div>
   );
 }
 
-const planCols = [
+const planColsFor = (colors?: Record<string, string>) => [
   { key: "plot", label: "plot" },
   { key: "soil", label: "soil" },
-  { key: "crop", label: "crop" },
+  { key: "crop", label: "crop", render: (r: any) => <CropCell crop={r.crop} color={colors?.[r.crop]} /> },
   { key: "planting_date", label: "plant", render: (r: any) => fmtDate(r.planting_date) },
   { key: "harvest_window", label: "harvest window" },
   { key: "exp_margin_rs", label: "expected margin", align: "right" as const, render: (r: any) => rs(r.exp_margin_rs) },
-  { key: "p10_margin_rs", label: "p10 margin", align: "right" as const, render: (r: any) => <span className={r.p10_margin_rs < 0 ? "text-[var(--critical)]" : ""}>{rs(r.p10_margin_rs)}</span> },
+  { key: "p10_margin_rs", label: "p10 margin", align: "right" as const, render: (r: any) => <span className={r.p10_margin_rs < 0 ? "text-destructive" : ""}>{rs(r.p10_margin_rs)}</span> },
 ];
+
+const mixColors = (mix: any[]) => cropColors([...mix].sort((a, b) => b.acres - a.acres).map((m) => m.crop));
 
 function Compare() {
   const qc = useQueryClient();
@@ -299,17 +302,17 @@ export default function PlanPage() {
                 <Section title="Calendar by plot" help="Each row is a plot; each bar a planting. Hatched = growing, solid = harvest window. Hover for dates and margin.">
                   <Gantt gantt={d.gantt} plots={d.plots.map((p: any) => p.id)} mix={d.mix} labour={d.labour} cap={d.labour_cap} />
                 </Section>
-                <div className="grid gap-5 xl:grid-cols-[2fr_1fr]">
+                <div className="grid gap-5 [&>*]:min-w-0 xl:grid-cols-[2fr_1fr]">
                   <Section title={`Plantings (${d.table.length})`} description="Click a column to sort.">
                     <div className="max-h-[520px] overflow-auto [&_td]:whitespace-nowrap">
-                      <DataTable rows={d.table} cols={planCols} maxRows={400} />
+                      <DataTable rows={d.table} cols={planColsFor(mixColors(d.mix))} maxRows={400} />
                     </div>
                   </Section>
                   <Section title="Crop mix" help="Acre-plantings and expected margin per crop in this plan.">
                     <DataTable
                       rows={d.mix}
                       cols={[
-                        { key: "crop", label: "crop" },
+                        { key: "crop", label: "crop", render: (r: any) => <CropCell crop={r.crop} color={mixColors(d.mix)[r.crop]} /> },
                         { key: "plantings", label: "plantings", align: "right" },
                         { key: "acres", label: "acres", align: "right", render: (r: any) => num(r.acres, 1) },
                         { key: "exp_margin", label: "exp. margin", align: "right", render: (r: any) => rsShort(r.exp_margin) },

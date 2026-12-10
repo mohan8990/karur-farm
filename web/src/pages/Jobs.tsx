@@ -1,5 +1,6 @@
 import * as React from "react";
 import { useQuery } from "@tanstack/react-query";
+import { useSearchParams } from "react-router-dom";
 import { Ban, Maximize2, Minimize2, X } from "lucide-react";
 import { api } from "@/lib/api";
 import { useJobs } from "@/lib/context";
@@ -12,7 +13,7 @@ import { cn } from "@/lib/utils";
 const HEAVY_CONFIRM: Record<string, { title: string; body: React.ReactNode }> = {
   refresh: {
     title: "Run a quick refresh?",
-    body: <p>Quick CEDA ingest (incremental; needs network) then rebuilds every model and report. Use the Dashboard for the full/skip-ingest variants with request counts.</p>,
+    body: <p>Quick CEDA ingest (incremental; needs network) then rebuilds every model and report. The Data page has the full and re-model-only variants with request counts.</p>,
   },
   ingest: { title: "Run a quick CEDA ingest?", body: <p>Fetches only what is not cached (5 core districts, tier A/B crops, prices). The Data page shows the exact request count first.</p> },
   "dev-synth": {
@@ -39,7 +40,7 @@ export function JobPanel() {
   const j = q.data;
   const running = j && ["queued", "running"].includes(j.status);
   return (
-    <Card className={cn("fixed bottom-4 right-4 z-40 w-[min(560px,calc(100vw-2rem))] p-3 shadow-xl", big && "w-[min(900px,calc(100vw-2rem))]")}>
+    <Card className={cn("fixed bottom-[68px] right-3 z-40 w-[min(560px,calc(100vw-1.5rem))] p-3 shadow-xl md:bottom-4 md:right-4", big && "w-[min(900px,calc(100vw-2rem))]")}>
       <div className="mb-2 flex items-center gap-2">
         <span className="text-sm font-semibold">{j?.command ?? "job"}</span>
         {j && <StatusBadge status={j.status} />}
@@ -64,7 +65,8 @@ export function JobPanel() {
 }
 
 export default function JobsPage() {
-  const [sel, setSel] = React.useState<string | null>(null);
+  const [sp] = useSearchParams();
+  const [sel, setSel] = React.useState<string | null>(sp.get("job"));
   const q = useQuery({ queryKey: ["jobs"], queryFn: () => api.get("/api/jobs"), refetchInterval: 2000 });
   return (
     <div className="space-y-5">
@@ -74,7 +76,7 @@ export default function JobsPage() {
       />
       <Q q={q}>
         {(d: any) => (
-          <div className="grid gap-5 lg:grid-cols-[1fr_1.2fr]">
+          <div className="grid gap-5 [&>*]:min-w-0 lg:grid-cols-[1fr_1.2fr]">
             <Section title="Recent jobs" description="Kept in memory while the server runs; logs are also written to reports/jobs/<id>.log.">
               {d.jobs.length === 0 ? (
                 <EmptyState title="No jobs yet in this session.">Start one below or from any page's buttons.</EmptyState>

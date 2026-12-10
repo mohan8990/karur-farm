@@ -223,3 +223,42 @@ def test_spa_and_docs(client):
     assert client.get("/api/docs/accuracy").text.startswith("#")
     assert client.get("/api/docs/..%2F..%2Fetc%2Fpasswd").status_code == 404
     assert "root:" not in client.get("/..%2F..%2F..%2Fetc%2Fpasswd").text   # never outside static/
+
+
+def test_recommend_ranks_per_soil_month_and_filters_downside(client):
+    r = client.get("/api/recommend", params={"months": 2, "max_ploss": 1.0})
+    assert r.status_code == 200, r.text
+    d = r.json()
+    assert d["has_db"] and d["synthetic"] is True and len(d["months"]) == 2
+    first = d["months"][0]
+    assert set(first["soils"]) == {"red", "clay"}
+    red = first["soils"]["red"]["options"]
+    assert red, "some crop should be plantable on red soil next month"
+    margins = [o["exp_margin_per_acre"] for o in red]
+    assert margins == sorted(margins, reverse=True) and len(red) <= 5
+    o = red[0]
+    assert {"crop", "name", "tamil", "window_from", "window_to", "p10_per_acre", "prob_loss", "reason",
+            "method", "placeholder_costs", "exp_margin_per_plot"} <= set(o)
+    assert o["window_from"] <= o["plant"] <= o["window_to"] and o["plant"][:7] == first["month"]
+    assert abs(o["exp_margin_per_plot"] - o["exp_margin_per_acre"] * first["soils"]["red"]["plot_acres"]) < 1
+    assert "red" in o["soil_ok"] and o["reason"]
+    assert all("clay" in x["soil_ok"] for x in first["soils"]["clay"]["options"])
+    # the downside filter only removes options, using the cached computation
+    strict = client.get("/api/recommend", params={"months": 2, "max_ploss": 0.0}).json()
+    for mo in strict["months"]:
+        for s in mo["soils"].values():
+            assert all(x["prob_loss"] is None or x["prob_loss"] <= 0 for x in s["options"])
+    assert strict["cached"] == d["cached"]
+    assert client.get("/api/recommend", params={"months": 9}).status_code == 400
+    assert client.get("/api/recommend", params={"irrigation": "rain"}).status_code == 400
+
+
+def test_attention_lists_synthetic_and_update_action(client):
+    a = client.get("/api/attention").json()
+    keys = [i["key"] for i in a["items"]]
+    assert keys[0] == "synthetic"
+    syn = a["items"][0]
+    assert syn["level"] == "critical" and syn["action"]["command"] == "ingest"
+    assert a["update"]["command"] == "refresh"
+    # nothing has been fetched from CEDA in the throwaway project: Update = quick ingest + re-model
+    assert a["update"]["mode"] == "quick" and a["update"]["args"] == {"profile": "quick"}

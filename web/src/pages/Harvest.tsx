@@ -6,7 +6,7 @@ import { RotateCcw } from "lucide-react";
 import { api, qs } from "@/lib/api";
 import { usePrefs } from "@/lib/context";
 import { cropOptions, useCrops } from "@/lib/queries";
-import { CRITICAL, INK, INK2 } from "@/lib/colors";
+import { CRITICAL, cropColor, INK, INK2 } from "@/lib/colors";
 import { fmtDate, fmtPrice, MONTHS, num, pct, priceIn, priceLabel, rs } from "@/lib/format";
 import { Button } from "@/components/ui/button";
 import { Input, NativeSelect } from "@/components/ui/input";
@@ -43,7 +43,8 @@ export default function HarvestPage() {
   const [yieldO, setYieldO] = React.useState<string>("");
   const [costO, setCostO] = React.useState<string>("");
   React.useEffect(() => {
-    if (meta) setPlant(nextPlantDate(meta.planting_months));
+    const p0 = sp.get("plant");
+    if (meta) setPlant(p0 && /^\d{4}-\d{2}-\d{2}/.test(p0) ? p0.slice(0, 10) : nextPlantDate(meta.planting_months));
     setYieldO("");
     setCostO("");
   }, [crop, meta?.crop]);
@@ -123,7 +124,7 @@ export default function HarvestPage() {
               <Stat label="p10 margin / acre" value={rs(d.p10_margin)} tone={d.p10_margin < 0 ? "bad" : undefined} />
               <Stat label="P(loss)" value={pct(d.prob_loss)} help="Share of past years (or scenario weight) where this planting lost money." />
             </div>
-            <div className="grid gap-5 lg:grid-cols-2">
+            <div className="grid gap-5 [&>*]:min-w-0 lg:grid-cols-2">
               <Section title="Distribution of harvest-window prices" help="How many past years fell in each price band. Lines: p10 / median / p90 of the distribution and the breakeven (red).">
                 {d.histogram.length ? (
                   <ResponsiveContainer width="100%" height={300}>
@@ -132,7 +133,7 @@ export default function HarvestPage() {
                       <XAxis dataKey="mid" type="number" domain={["dataMin", "dataMax"]} padding={{ left: 24, right: 24 }} tickFormatter={(v) => num(v)} stroke="var(--chart-axis)" label={{ value: priceLabel(unit, d.unit), position: "insideBottom", offset: -2, fill: INK2, fontSize: 11 }} />
                       <YAxis tickFormatter={(v) => pct(v)} width={44} stroke="var(--chart-axis)" />
                       <Tooltip formatter={(v: any, _n: any, p: any) => [`${pct(v)} of years (${p.payload.labels.join(", ")})`, `${num(priceIn(p.payload.from, unit, d.unit))} – ${num(priceIn(p.payload.to, unit, d.unit))}`]} labelFormatter={() => ""} />
-                      <Bar dataKey="share" fill="var(--s1)" radius={[4, 4, 0, 0]} barSize={Math.max(8, 300 / d.histogram.length)} isAnimationActive={false} />
+                      <Bar dataKey="share" fill={cropColor(crop)} radius={[4, 4, 0, 0]} barSize={Math.max(8, 300 / d.histogram.length)} isAnimationActive={false} />
                       {[["p10", d.dist.p10], ["median", d.dist.median], ["p90", d.dist.p90]].map(([n, v]) => (
                         <ReferenceLine key={n as string} x={priceIn(v as number, unit, d.unit) ?? undefined} stroke={INK} strokeDasharray="4 3" label={{ value: n as string, position: "top", fill: INK, fontSize: 11 }} />
                       ))}
@@ -152,7 +153,7 @@ export default function HarvestPage() {
                     <Tooltip formatter={(v: any, _n: any, p: any) => [`${num(v, unit === "kg" ? 1 : 0)} ${priceLabel(unit, d.unit)}; margin ${rs(p.payload.margin_per_acre)}/acre`, p.payload.year_or_scenario]} labelFormatter={() => ""} />
                     <Bar dataKey="p" radius={[4, 4, 0, 0]} isAnimationActive={false}>
                       {d.yearly.map((r: any, i: number) => (
-                        <Cell key={i} fill={r.below_breakeven ? CRITICAL : "var(--s1)"} />
+                        <Cell key={i} fill={r.below_breakeven ? CRITICAL : cropColor(crop)} />
                       ))}
                     </Bar>
                     <ReferenceLine y={priceIn(d.breakeven, unit, d.unit) ?? undefined} stroke={CRITICAL} strokeDasharray="5 4" label={{ value: "breakeven", position: "insideTopRight", fill: CRITICAL, fontSize: 11 }} />
@@ -167,7 +168,7 @@ export default function HarvestPage() {
                   { key: "year_or_scenario", label: "year / scenario" },
                   { key: "harvest_price", label: `harvest price (${priceLabel(unit, d.unit)})`, align: "right", render: (r: any) => num(priceIn(r.harvest_price, unit, d.unit), unit === "kg" ? 1 : 0) },
                   { key: "weight", label: "weight", align: "right", help: "Probability weight (equal for history; scenario probability otherwise)." },
-                  { key: "margin_per_acre", label: "margin / acre", align: "right", render: (r: any) => <span className={r.margin_per_acre < 0 ? "text-[var(--critical)]" : ""}>{rs(r.margin_per_acre)}</span> },
+                  { key: "margin_per_acre", label: "margin / acre", align: "right", render: (r: any) => <span className={r.margin_per_acre < 0 ? "text-destructive" : ""}>{rs(r.margin_per_acre)}</span> },
                   { key: "margin_per_plot", label: "margin / plot", align: "right", render: (r: any) => rs(r.margin_per_plot) },
                   { key: "below_breakeven", label: "below breakeven", render: (r: any) => (r.below_breakeven ? "yes" : "") },
                 ]}

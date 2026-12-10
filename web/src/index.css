@@ -2,83 +2,147 @@
 @tailwind components;
 @tailwind utilities;
 
-@layer base {
-  :root {
-    --background: 0 0% 97.6%;
-    --foreground: 0 0% 9.8%;
-    --card: 0 0% 100%;
-    --card-foreground: 0 0% 9.8%;
-    --popover: 0 0% 100%;
-    --popover-foreground: 0 0% 9.8%;
-    --primary: 129 100% 27%;
-    --primary-foreground: 0 0% 100%;
-    --secondary: 120 10% 94%;
-    --secondary-foreground: 0 0% 12%;
-    --muted: 0 0% 94%;
-    --muted-foreground: 0 0% 40%;
-    --accent: 120 14% 92%;
-    --accent-foreground: 0 0% 10%;
-    --destructive: 0 70% 55%;
-    --destructive-foreground: 0 0% 100%;
-    --warn: 38 96% 52%;
-    --warn-foreground: 30 80% 18%;
-    --ok: 129 89% 36%;
-    --ok-foreground: 0 0% 100%;
-    --border: 0 0% 88%;
-    --input: 0 0% 82%;
-    --ring: 129 100% 27%;
-    --radius: 0.6rem;
-    /* chart roles (dataviz reference palette, light) */
-    --chart-surface: #ffffff;
-    --chart-ink: #191919;
-    --chart-ink-2: #666666;
-    --chart-grid: #e7e7e7;
-    --chart-axis: #c2c2c2;
-    --s1: #257de0; --s2: #f47230; --s3: #00b894; --s4: #f2a600;
-    --s5: #ee7fac; --s6: #008a17; --s7: #6a4ce2; --s8: #ec4647;
-    --critical: #dc3c3d; --good: #0aac23; --warning: #fbb315; --other: #a3a3a3;
-  }
-  .dark {
-    --background: 0 0% 4.3%;
-    --foreground: 0 0% 93.7%;
-    --card: 0 0% 9.8%;
-    --card-foreground: 0 0% 93.7%;
-    --popover: 0 0% 11%;
-    --popover-foreground: 0 0% 93.7%;
-    --primary: 129 89% 40%;
-    --primary-foreground: 0 0% 100%;
-    --secondary: 0 0% 16%;
-    --secondary-foreground: 0 0% 93%;
-    --muted: 0 0% 15%;
-    --muted-foreground: 0 0% 61%;
-    --accent: 0 0% 18%;
-    --accent-foreground: 0 0% 95%;
-    --destructive: 0 65% 52%;
-    --destructive-foreground: 0 0% 100%;
-    --warn: 38 90% 50%;
-    --warn-foreground: 38 90% 92%;
-    --ok: 129 70% 45%;
-    --ok-foreground: 0 0% 100%;
-    --border: 0 0% 20%;
-    --input: 0 0% 26%;
-    --ring: 129 70% 45%;
-    --chart-surface: #191919;
-    --chart-ink: #efefef;
-    --chart-ink-2: #9c9c9c;
-    --chart-grid: #303030;
-    --chart-axis: #474747;
-    --s1: #338ced; --s2: #e76624; --s3: #00a888; --s4: #d28e05;
-    --s5: #e24d8b; --s6: #0aac23; --s7: #9887ef; --s8: #eb6263;
-    --other: #6b6b6b;
-  }
-  * { @apply border-border; }
-  body { @apply bg-background text-foreground antialiased; font-feature-settings: "cv11"; }
-  .tabular { font-variant-numeric: tabular-nums; }
+/* Fonts are bundled (the app runs offline): Source Sans 3 (latin + latin-ext) for the UI and
+   numbers, Noto Sans Tamil for Tamil script. Both SIL OFL 1.1, see src/fonts/. */
+@font-face {
+  font-family: "Source Sans 3";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 200 900;
+  src: url(./fonts/source-sans-3-latin-wght-normal.woff2) format("woff2-variations");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "Source Sans 3";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 200 900;
+  src: url(./fonts/source-sans-3-latin-ext-wght-normal.woff2) format("woff2-variations");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: "Noto Sans Tamil";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url(./fonts/noto-sans-tamil-tamil-wght-normal.woff2) format("woff2-variations");
+  unicode-range: U+0964-0965, U+0B82-0BFA, U+200C-200D, U+20B9, U+25CC;
 }
 
-.recharts-cartesian-axis-tick-value { fill: var(--chart-ink-2); font-size: 11px; }
+@layer base {
+  /* Palette from the place: red-soil terracotta (primary), leaf green (go), ochre (caution),
+     crimson (stop / SYNTHETIC), on warm off-white and warm greys. HSL triplets so Tailwind
+     opacity modifiers work; hex in the comments. */
+  :root {
+    --background: 40 31% 94.3%;          /* #F5F2EC page */
+    --foreground: 27 16.9% 12.7%;        /* #26201B ink */
+    --card: 40 100% 98.8%;               /* #FFFDF9 */
+    --card-foreground: 27 16.9% 12.7%;
+    --popover: 40 100% 98.8%;
+    --popover-foreground: 27 16.9% 12.7%;
+    --primary: 18 57.4% 39.6%;           /* #9F4E2B red soil */
+    --primary-foreground: 0 0% 100%;
+    --secondary: 35 30.9% 89.2%;         /* #ECE5DB */
+    --secondary-foreground: 27 16.9% 12.7%;
+    --muted: 37 28.9% 91.2%;             /* #EFEAE2 */
+    --muted-foreground: 28 9.5% 39.4%;   /* #6E645B ink-2, 5.7:1 on card */
+    --accent: 35 36.2% 90.8%;            /* #F0E9DF hover wash */
+    --accent-foreground: 27 16.9% 12.7%;
+    --destructive: 338 69.1% 38%;        /* #A41E4F crimson */
+    --destructive-foreground: 0 0% 100%;
+    --warn: 38 64.1% 45.9%;              /* #C08A2A ochre (fills, icons) */
+    --warn-foreground: 36 76.2% 29.6%;   /* #855712 ochre text, 6.1:1 */
+    --ok: 132 39.9% 30%;                 /* #2E6B3A leaf green */
+    --ok-foreground: 0 0% 100%;
+    --border: 35 23.3% 85.7%;            /* #E3DCD2 */
+    --input: 34 20.7% 78.2%;             /* #D3C9BC */
+    --ring: 18 57.4% 39.6%;
+    --radius: 0.5rem;
+
+    /* chart roles */
+    --chart-surface: #fffdf9;
+    --chart-ink: #26201b;
+    --chart-ink-2: #6e645b;
+    --chart-grid: #ece5da;
+    --chart-axis: #cfc5b8;
+    /* crop palette, 8 slots in validated order (dataviz validate_palette.js, light, surface #FFFDF9):
+       rose, turmeric, blue, leaf, violet, orange, teal, tomato */
+    --s1: #bd3964; --s2: #dca81c; --s3: #3072c1; --s4: #488e38;
+    --s5: #794db6; --s6: #e87f25; --s7: #008e89; --s8: #d64a33;
+    --other: #a39a90;
+    --critical: #a41e4f; --good: #2e6b3a; --warning: #c08a2a;
+    --soil-red: #a4553a; --soil-clay: #6e5a4a;
+    --hatch: rgba(255, 253, 249, 0.6);
+  }
+  .dark {
+    --background: 34 18.9% 7.3%;         /* #16130F */
+    --foreground: 34 32% 90.2%;          /* #EEE7DE */
+    --card: 30 14.3% 11%;                /* #201C18 */
+    --card-foreground: 34 32% 90.2%;
+    --popover: 30 14.7% 13.3%;           /* #27221D */
+    --popover-foreground: 34 32% 90.2%;
+    --primary: 19 67.2% 60.6%;           /* #DE8257 */
+    --primary-foreground: 25 30% 7.8%;
+    --secondary: 30 15% 15.7%;           /* #2E2822 */
+    --secondary-foreground: 34 32% 90.2%;
+    --muted: 30 13.9% 14.1%;
+    --muted-foreground: 31 10.9% 62.2%;  /* #A99F94, 6.5:1 on card */
+    --accent: 30 17.1% 16.1%;
+    --accent-foreground: 34 32% 90.2%;
+    --destructive: 344 80.2% 66.3%;      /* #EE6488 */
+    --destructive-foreground: 337 33.3% 7.6%;
+    --warn: 38 65% 56.3%;                /* #D8A447 */
+    --warn-foreground: 38 68.4% 57.8%;   /* #DDA84A */
+    --ok: 130 33% 59%;                   /* #74B97F */
+    --ok-foreground: 130 30% 7.8%;
+    --border: 30 13.7% 20%;              /* #3A332C */
+    --input: 32 13% 25.7%;
+    --ring: 19 67.2% 60.6%;
+
+    --chart-surface: #201c18;
+    --chart-ink: #eee7de;
+    --chart-ink-2: #a99f94;
+    --chart-grid: #2f2924;
+    --chart-axis: #4a4239;
+    /* same eight hues stepped for the dark surface #201C18 (validated dark) */
+    --s1: #e06285; --s2: #c39308; --s3: #528ed9; --s4: #60a750;
+    --s5: #9a76d4; --s6: #df7d2d; --s7: #04a19b; --s8: #e7624b;
+    --other: #6f665d;
+    --critical: #ee6488; --good: #74b97f; --warning: #d8a447;
+    --soil-red: #b8664a; --soil-clay: #7d6a5a;
+    --hatch: rgba(32, 28, 24, 0.55);
+  }
+  * { @apply border-border; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    @apply bg-background text-foreground antialiased;
+    font-size: 15px;
+    line-height: 1.5;
+  }
+  :lang(ta), .ta { font-family: "Noto Sans Tamil", "Source Sans 3", system-ui, sans-serif; }
+  .tabular, table, .num { font-variant-numeric: tabular-nums; }
+  h1, h2, h3 { text-wrap: balance; }
+  :focus-visible { outline: 2px solid hsl(var(--ring)); outline-offset: 2px; border-radius: 4px; }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+  }
+}
+
+@layer components {
+  .skeleton {
+    @apply rounded-md bg-muted;
+    background-image: linear-gradient(90deg, transparent, hsl(var(--card) / 0.6), transparent);
+    background-size: 200% 100%;
+    animation: shimmer 1.4s linear infinite;
+  }
+  @keyframes shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+  .scroll-x { @apply overflow-x-auto; -webkit-overflow-scrolling: touch; }
+}
+
+.recharts-cartesian-axis-tick-value { fill: var(--chart-ink-2); font-size: 12px; font-variant-numeric: tabular-nums; }
 .recharts-cartesian-grid line { stroke: var(--chart-grid); }
-.recharts-legend-item-text { color: var(--chart-ink-2) !important; font-size: 12px; }
-.recharts-default-tooltip { background: hsl(var(--popover)) !important; border-color: hsl(var(--border)) !important; border-radius: 8px; font-size: 12px; }
+.recharts-legend-item-text { color: var(--chart-ink-2) !important; font-size: 13px; }
+.recharts-default-tooltip { background: hsl(var(--popover)) !important; border-color: hsl(var(--border)) !important; border-radius: 6px; font-size: 13px; color: hsl(var(--foreground)); font-variant-numeric: tabular-nums; }
+.recharts-tooltip-label { color: hsl(var(--foreground)); font-weight: 600; }
 .prose table { font-size: 0.85em; }
 .prose pre { white-space: pre-wrap; }

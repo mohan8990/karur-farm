@@ -2,7 +2,9 @@ import * as React from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus, Save, Trash2, Undo2 } from "lucide-react";
 import { api } from "@/lib/api";
-import { colorMap, OTHER } from "@/lib/colors";
+import { cropColors, OTHER } from "@/lib/colors";
+import { shortName, useCropMeta } from "@/lib/queries";
+import { CropLegend } from "@/components/gantt";
 import { fmtDate, num } from "@/lib/format";
 import { Button } from "@/components/ui/button";
 import { Input, NativeSelect } from "@/components/ui/input";
@@ -25,9 +27,10 @@ function validate(rows: Row[], soils: string[], ws: string[]): string[] {
   return e;
 }
 
-const SOIL_COLOR: Record<string, string> = { red: "#b5523b", clay: "#6b5b4b" };
+const SOIL_COLOR: Record<string, string> = { red: "var(--soil-red)", clay: "var(--soil-clay)" };
 
 export default function PlotsPage() {
+  const meta = useCropMeta();
   const qc = useQueryClient();
   const q = useQuery({ queryKey: ["plots"], queryFn: () => api.get("/api/plots") });
   const [rows, setRows] = React.useState<Row[] | null>(null);
@@ -48,7 +51,7 @@ export default function PlotsPage() {
           const ws = Object.keys(d.water_sources);
           const errs = validate(rows, d.soils, ws);
           const crops = Array.from(new Set(Object.values(d.assigned).map((a: any) => a.current ?? a.next).filter(Boolean))).sort() as string[];
-          const cmap = colorMap(crops);
+          const cmap = cropColors(crops);
           const upd = (i: number, k: keyof Row, v: string) => setRows(rows.map((r, j) => (j === i ? { ...r, [k]: v } : r)));
           const save = async () => {
             try {
@@ -62,7 +65,7 @@ export default function PlotsPage() {
           };
           const total = rows.reduce((s, r) => s + (Number(r.acres) || 0), 0);
           return (
-            <div className="grid gap-5 xl:grid-cols-[1.4fr_1fr]">
+            <div className="grid gap-5 [&>*]:min-w-0 xl:grid-cols-[1.4fr_1fr]">
               <Section
                 title={`${rows.length} plots, ${num(total, 2)} acres`}
                 help="Edit in place; add or delete rows. Saving keeps the file's header comment and water_sources; comments between plot lines are not kept."
@@ -137,17 +140,26 @@ export default function PlotsPage() {
                     {rows.map((r) => {
                       const a = d.assigned[r.id];
                       const crop = a?.current ?? a?.next;
-                      const bg = colorBy === "soil" ? SOIL_COLOR[r.soil] ?? OTHER : crop ? cmap[crop] : "transparent";
+                      const bySoil = colorBy === "soil";
                       const s = Math.max(0.6, Math.min(1.4, Math.sqrt((Number(r.acres) || 0.3) / 0.3)));
                       return (
                         <div
                           key={r.id}
-                          className={cn("flex aspect-square flex-col items-center justify-center rounded border text-[10px] text-white", !crop && colorBy === "crop" && "text-muted-foreground")}
-                          style={{ background: bg, transform: `scale(${s})`, transformOrigin: "center" }}
+                          className={cn(
+                            "flex aspect-square flex-col items-center justify-center rounded border text-[11px]",
+                            bySoil ? "border-transparent text-white" : "bg-card text-foreground",
+                            !crop && !bySoil && "border-dashed text-muted-foreground",
+                          )}
+                          style={{
+                            background: bySoil ? SOIL_COLOR[r.soil] ?? OTHER : undefined,
+                            boxShadow: !bySoil && crop ? `inset 0 5px 0 ${cmap[crop]}` : undefined,
+                            transform: `scale(${s})`,
+                            transformOrigin: "center",
+                          }}
                           title={`${r.id}: ${r.acres} acres, ${r.soil}, ${r.water_source || "no water source"}${crop ? `; ${a.current ? "now" : "next"}: ${crop}` : ""}${a?.next_plant ? ` from ${fmtDate(a.next_plant)}` : ""}`}
                         >
                           <span className="font-semibold">{r.id}</span>
-                          {colorBy === "crop" && crop && <span className="max-w-full truncate px-0.5">{crop}</span>}
+                          {colorBy === "crop" && crop && <span className="max-w-full truncate px-0.5">{shortName(meta[crop]?.name, crop)}</span>}
                         </div>
                       );
                     })}
@@ -155,7 +167,7 @@ export default function PlotsPage() {
                   <div className="mt-3 flex flex-wrap gap-3 text-xs text-muted-foreground">
                     {colorBy === "soil"
                       ? Object.entries(SOIL_COLOR).map(([k, v]) => <span key={k} className="inline-flex items-center gap-1"><span className="h-3 w-3 rounded-sm" style={{ background: v }} />{k}</span>)
-                      : crops.map((c) => <span key={c} className="inline-flex items-center gap-1"><span className="h-3 w-3 rounded-sm" style={{ background: cmap[c] }} />{c}</span>)}
+                      : <CropLegend crops={crops} colors={cmap} />}
                   </div>
                   {colorBy === "crop" && <p className="mt-2 text-xs text-muted-foreground">The crop growing today, or the next one planned, from the current plan.</p>}
                 </Section>

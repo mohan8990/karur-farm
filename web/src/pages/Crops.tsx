@@ -1,5 +1,6 @@
 import * as React from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useSearchParams } from "react-router-dom";
 import { Save } from "lucide-react";
 import { api } from "@/lib/api";
 import { useCrops } from "@/lib/queries";
@@ -150,7 +151,13 @@ export default function CropsPage() {
   const q = useCrops();
   const [text, setText] = React.useState("");
   const [f, setF] = React.useState<Record<string, string>>({});
-  const [sel, setSel] = React.useState<string | null>(null);
+  const [sp, setSp] = useSearchParams();
+  const sel = sp.get("crop");
+  const setSel = (c: string | null) => {
+    const n = new URLSearchParams(sp);
+    c ? n.set("crop", c) : n.delete("crop");
+    setSp(n, { replace: true });
+  };
   return (
     <div className="space-y-5">
       <PageHeader

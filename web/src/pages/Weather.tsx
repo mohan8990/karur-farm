@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Bar, BarChart, CartesianGrid, Cell, ComposedChart, Legend, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { AlertTriangle, Info } from "lucide-react";
 import { api } from "@/lib/api";
-import { CRITICAL, INK, INK2 } from "@/lib/colors";
+import { CRITICAL, ET0, HEAT, INK, INK2, RAIN, WARNING } from "@/lib/colors";
 import { fmtDate, fmtDateTime, fmtMonth, num, pct } from "@/lib/format";
 import { Banner, DataTable, EmptyState, HowToRead, PageHeader, Q, RunJobButton, Section, Stat } from "@/components/common";
 
@@ -40,7 +40,7 @@ export default function WeatherPage() {
               ) : (
                 <>
                   {d.forecast_meta?.stale && <Banner level="warn" className="mb-3">Offline: showing the cached forecast from {fmtDateTime(d.forecast_meta.fetched_at)}.</Banner>}
-                  <div className="grid gap-4 lg:grid-cols-2">
+                  <div className="grid gap-4 [&>*]:min-w-0 lg:grid-cols-2">
                     <div>
                       <div className="mb-1 text-xs text-[var(--chart-ink-2)]">Rain and ET0 (mm/day)</div>
                       <ResponsiveContainer width="100%" height={240}>
@@ -50,8 +50,8 @@ export default function WeatherPage() {
                           <YAxis width={36} stroke="var(--chart-axis)" />
                           <Tooltip labelFormatter={(x) => fmtDate(x)} formatter={(v: any, n: any, p: any) => (n === "rain" ? [`${num(v, 1)} mm (${num(p.payload.rain_prob)}% chance)`, n] : [`${num(v, 1)} mm`, n])} />
                           <Legend />
-                          <Bar dataKey="rain_mm" name="rain" fill="var(--s1)" radius={[4, 4, 0, 0]} isAnimationActive={false} />
-                          <Line dataKey="et0" name="ET0 (water demand)" stroke="var(--s3)" strokeWidth={2} dot={false} isAnimationActive={false} />
+                          <Bar dataKey="rain_mm" name="rain" fill={RAIN} radius={[4, 4, 0, 0]} isAnimationActive={false} />
+                          <Line dataKey="et0" name="ET0 (water demand)" stroke={ET0} strokeWidth={2} dot={false} isAnimationActive={false} />
                         </ComposedChart>
                       </ResponsiveContainer>
                     </div>
@@ -64,8 +64,8 @@ export default function WeatherPage() {
                           <YAxis width={36} domain={["dataMin - 2", "dataMax + 2"]} stroke="var(--chart-axis)" />
                           <Tooltip labelFormatter={(x) => fmtDate(x)} formatter={(v: any) => `${num(v, 1)} °C`} />
                           <Legend />
-                          <Line dataKey="tmax" name="max" stroke="var(--s2)" strokeWidth={2} dot={false} isAnimationActive={false} />
-                          <Line dataKey="tmin" name="min" stroke="var(--s7)" strokeWidth={2} dot={false} isAnimationActive={false} />
+                          <Line dataKey="tmax" name="max" stroke={HEAT} strokeWidth={2} dot={false} isAnimationActive={false} />
+                          <Line dataKey="tmin" name="min" stroke={RAIN} strokeWidth={2} dot={false} isAnimationActive={false} />
                           <ReferenceLine y={d.rules.heat_tmax} stroke={CRITICAL} strokeDasharray="5 4" label={{ value: `${d.rules.heat_tmax} °C heat rule`, fill: CRITICAL, fontSize: 11, position: "insideTopRight" }} />
                         </LineChart>
                       </ResponsiveContainer>
@@ -79,7 +79,7 @@ export default function WeatherPage() {
                 {d.advisory.length === 0 && <p className="text-sm text-muted-foreground">No forecast, so no advisory.</p>}
                 {d.advisory.map((a: any, i: number) => (
                   <div key={i} className={`flex gap-3 rounded-lg border p-3 text-sm ${a.level === "warning" ? "border-warn/60 bg-warn/10" : "bg-muted/40"}`}>
-                    {a.level === "warning" ? <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[#b26a00] dark:text-warn" /> : <Info className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />}
+                    {a.level === "warning" ? <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-warn-foreground" /> : <Info className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />}
                     <div>
                       <div className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{a.level} · {a.rule}</div>
                       {a.message}
@@ -122,7 +122,7 @@ export default function WeatherPage() {
                     );
                   })()}
                 </div>
-                <div className="grid gap-5 lg:grid-cols-2">
+                <div className="grid gap-5 [&>*]:min-w-0 lg:grid-cols-2">
                   <Section title="Cumulative rain vs normal, last 90 days" description={`${fmtDate(d.rain_vs_normal[0].date)} – ${fmtDate(d.rain_vs_normal[d.rain_vs_normal.length - 1].date)} (last day with data)`}>
                     <ResponsiveContainer width="100%" height={240}>
                       <LineChart data={d.rain_vs_normal} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
@@ -131,7 +131,7 @@ export default function WeatherPage() {
                         <YAxis width={44} stroke="var(--chart-axis)" />
                         <Tooltip labelFormatter={(x) => fmtDate(x)} formatter={(v: any) => `${num(v)} mm`} />
                         <Legend />
-                        <Line dataKey="cum_rain" name="actual" stroke="var(--s1)" strokeWidth={2} dot={false} isAnimationActive={false} />
+                        <Line dataKey="cum_rain" name="actual" stroke={RAIN} strokeWidth={2} dot={false} isAnimationActive={false} />
                         <Line dataKey="cum_normal" name="normal" stroke={INK} strokeDasharray="5 4" strokeWidth={2} dot={false} isAnimationActive={false} />
                       </LineChart>
                     </ResponsiveContainer>
@@ -143,12 +143,12 @@ export default function WeatherPage() {
                         <XAxis dataKey="date" tickFormatter={short} stroke="var(--chart-axis)" minTickGap={30} />
                         <YAxis width={36} stroke="var(--chart-axis)" />
                         <Tooltip labelFormatter={(x) => fmtDate(x)} formatter={(v: any) => `${num(v, 1)} mm`} />
-                        <Bar dataKey="rain_mm" name="rain" fill="var(--s1)" radius={[2, 2, 0, 0]} isAnimationActive={false} />
+                        <Bar dataKey="rain_mm" name="rain" fill={RAIN} radius={[2, 2, 0, 0]} isAnimationActive={false} />
                       </BarChart>
                     </ResponsiveContainer>
                   </Section>
                 </div>
-                <div className="grid gap-5 lg:grid-cols-2">
+                <div className="grid gap-5 [&>*]:min-w-0 lg:grid-cols-2">
                   <Section title="Season-to-date anomalies" help="Rain in each recent season (NE monsoon Oct-Dec, winter Jan-Feb, summer Mar-May, SW monsoon Jun-Sep) against the normal for the same days. The NE monsoon matters most here.">
                     <DataTable
                       rows={d.seasons}
@@ -158,7 +158,7 @@ export default function WeatherPage() {
                         { key: "end", label: "to", render: (r: any) => fmtDate(r.end) },
                         { key: "rain_mm", label: "rain mm", align: "right", render: (r: any) => num(r.rain_mm) },
                         { key: "normal_mm", label: "normal mm", align: "right", render: (r: any) => num(r.normal_mm) },
-                        { key: "pct", label: "vs normal", align: "right", render: (r: any) => <span className={r.pct < -0.25 ? "font-semibold text-[var(--critical)]" : ""}>{r.pct >= 0 ? "+" : ""}{pct(r.pct)}</span> },
+                        { key: "pct", label: "vs normal", align: "right", render: (r: any) => <span className={r.pct < -0.25 ? "font-semibold text-destructive" : ""}>{r.pct >= 0 ? "+" : ""}{pct(r.pct)}</span> },
                       ]}
                     />
                   </Section>
@@ -171,7 +171,7 @@ export default function WeatherPage() {
                         <Tooltip labelFormatter={(m) => fmtMonth(m)} formatter={(v: any, _n: any, p: any) => [`${v.toFixed(2)} (rain ${num(p.payload.rain_mm)} mm)`, "anomaly"]} />
                         <ReferenceLine y={0} stroke={INK2} />
                         <Bar dataKey="rain_anom" radius={[2, 2, 0, 0]} isAnimationActive={false}>
-                          {d.monthly.map((m: any, i: number) => <Cell key={i} fill={m.rain_anom >= 0 ? "var(--s1)" : CRITICAL} />)}
+                          {d.monthly.map((m: any, i: number) => <Cell key={i} fill={m.rain_anom >= 0 ? RAIN : WARNING} />)}
                         </Bar>
                       </BarChart>
                     </ResponsiveContainer>

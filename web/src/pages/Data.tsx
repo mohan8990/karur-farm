@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Input, NativeSelect } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Banner, DataTable, EmptyState, Field, HowToRead, Loading, PageHeader, Q, RunJobButton, Section } from "@/components/common";
-import { DataBanner } from "./Dashboard";
+import { DataBanner, LastRefresh } from "@/components/refresh";
 import { cancelJob } from "./Jobs";
 
 function CoverageMatrix({ cov }: { cov: any }) {
@@ -46,7 +46,7 @@ function CoverageMatrix({ cov }: { cov: any }) {
                   if (!r) return <td key={d} className="p-2 text-muted-foreground">–</td>;
                   const a = 0.08 + 0.5 * (r.rows / maxRows);
                   return (
-                    <td key={d} className="whitespace-nowrap p-2" style={{ background: `color-mix(in srgb, var(--s1) ${Math.round(a * 100)}%, transparent)` }} title={`${r.markets} market(s); sources ${r.sources}; arrivals on ${r.arrivals_rows} rows`}>
+                    <td key={d} className="whitespace-nowrap p-2" style={{ background: `color-mix(in srgb, hsl(var(--primary)) ${Math.round(a * 100)}%, transparent)` }} title={`${r.markets} market(s); sources ${r.sources}; arrivals on ${r.arrivals_rows} rows`}>
                       <div>{r.first?.slice(0, 7)} → {r.last?.slice(0, 7)}</div>
                       <div className="text-[10px] text-muted-foreground">{num(r.rows)} rows</div>
                     </td>
@@ -182,12 +182,12 @@ function UploadBox() {
     }
   };
   return (
-    <div className="grid gap-5 lg:grid-cols-2" id="upload">
+    <div className="grid gap-5 [&>*]:min-w-0 lg:grid-cols-2" id="upload">
       <div className="space-y-2 text-sm leading-relaxed">
         <p className="font-medium">How to export from Agmarknet 2.0</p>
         <ol className="list-decimal space-y-1 pl-5 text-muted-foreground">
           <li>Open agmarknet.gov.in → <b>Reports</b> → the <b>price and arrivals</b> report ("Commodity-wise, Market-wise daily").</li>
-          <li>Pick the commodity, State = Tamil Nadu, the district (or all), and a date range covering the months CEDA does not have yet (from the Dashboard's latest date to today).</li>
+          <li>Pick the commodity, State = Tamil Nadu, the district (or all), and a date range covering the months CEDA does not have yet (from the latest date shown on Today to today).</li>
           <li>Solve the image <b>captcha</b> (this app never tries to bypass it) and submit.</li>
           <li>Export to CSV or Excel. The <b>.xls</b> export is often an HTML table in disguise - that is fine, upload it as is.</li>
           <li>Keep the <b>Variety</b> column: for onion it separates small (sambar) onion from big onion, which CEDA cannot.</li>
@@ -262,7 +262,7 @@ export default function DataPage() {
     <div className="space-y-5">
       <PageHeader
         title="Data"
-        purpose="What prices are in the database, where they came from and how far they reach; how to fetch more (CEDA mirror, politely) and how to fill the most recent months by hand from Agmarknet 2.0 exports. Every model downstream is only as current as this page."
+        purpose="What prices are in the database, where they came from and how far they reach; how to fetch more (CEDA mirror, politely), how to fill the most recent months by hand from Agmarknet 2.0 exports, and how the last refresh went. Every model downstream is only as current as this page."
       />
       <Q q={st}>{(s: any) => <DataBanner s={s} />}</Q>
       <HowToRead title="Why the archive lags about 13 months" defaultOpen={false}>
@@ -285,7 +285,7 @@ export default function DataPage() {
           }
         </Q>
       </Section>
-      <div className="grid gap-5 lg:grid-cols-2">
+      <div className="grid gap-5 [&>*]:min-w-0 lg:grid-cols-2">
         <Section title="Sources" help="Rows per source in the database. synthetic = fake dev data; ceda = the CEDA mirror; agmarknet_export = your uploads. build-db (auto) drops synthetic rows once any real data exists.">
           <Q q={cov}>
             {(c: any) => (
@@ -293,7 +293,7 @@ export default function DataPage() {
                 <DataTable
                   rows={c.by_source}
                   cols={[
-                    { key: "source", label: "source", render: (r: any) => <span className={r.source === "synthetic" ? "font-semibold text-[var(--critical)]" : ""}>{r.source}</span> },
+                    { key: "source", label: "source", render: (r: any) => <span className={r.source === "synthetic" ? "font-semibold text-destructive" : ""}>{r.source}</span> },
                     { key: "rows", label: "rows", align: "right" },
                     { key: "first", label: "from", render: (r: any) => fmtDate(r.first) },
                     { key: "last", label: "to", render: (r: any) => fmtDate(r.last) },
@@ -343,6 +343,9 @@ export default function DataPage() {
       <Section title="Upload Agmarknet 2.0 exports" help="Fills the months CEDA does not have yet. Same importer as `farm ingest --from-csv`.">
         <UploadBox />
       </Section>
+      <div id="last-refresh" className="scroll-mt-16">
+        <Q q={st}>{(s: any) => <LastRefresh s={s} />}</Q>
+      </div>
     </div>
   );
 }

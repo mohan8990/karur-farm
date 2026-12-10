@@ -164,8 +164,24 @@ and share of years below breakeven, and which price model produced it. Output:
   edits numeric leaves of `crops.yaml` / `forecast.yaml` line by line, so comments and
   anchors survive, re-validates with the real loader and logs to
   `config/crops_changes.jsonl`. Optimiser runs started from the UI are kept in
-  `reports/plan_runs/` (last 20) for side-by-side comparison. The React sources are in
-  `web/` and the built bundle in `farm/web/static/` (served at `/`, SPA fallback).
+  `reports/plan_runs/` (last 20) for side-by-side comparison. `recommend.py` serves the
+  Today page: `GET /api/recommend?months=3&max_ploss=0.3&irrigation=flood` scores every
+  enabled sub-annual crop for each of the next N planting months with the optimiser's own
+  `PriceBook` + `make_option` (weekly slots 1/8/15/22; the planting window is every slot
+  within 10% of the best one), splits the candidates by soil, ranks them by expected margin
+  per acre, drops those above the P(loss) cap, and explains each with the harvest months'
+  seasonal index and how many past years cleared breakeven. The computation (~2-3 s on the
+  synthetic data) is cached per inputs on the mtimes of the database, crops.yaml, plots.yaml,
+  the forecast and the seasonal index; the downside filter is applied after the cache.
+  `GET /api/attention` lists what needs fixing (no or synthetic data, stale real data, a
+  failed refresh or job, an interrupted ingest, placeholder costs for crops in the plan, a
+  weather-rule warning on the *cached* forecast) with the action that fixes each, plus the
+  one "Update" action: a quick refresh when CEDA was last fetched more than 20 h ago,
+  otherwise a re-model of the data on disk. The React sources are in `web/` and the built
+  bundle in `farm/web/static/` (served at `/`, SPA fallback). UI theme: red-soil
+  terracotta / leaf green / ochre / crimson on warm off-white (`web/src/index.css`), Source
+  Sans 3 and Noto Sans Tamil bundled in `web/src/fonts/` (offline, SIL OFL), one colour per
+  crop from an 8-slot validated palette (`web/src/lib/colors.ts`).
 * `farm/ui/app.py` + `farm/ui/helpers.py` (`farm ui`, LEGACY): Streamlit pages Overview (with a
   current-season rain line), Crop catalog, Prices, Harvest window, Forecast, Weather
   (16-day forecast, rule-based advisory, 90-day rain vs normal), Planting calendar, Plots.

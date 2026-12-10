@@ -4,7 +4,7 @@ import { useSearchParams } from "react-router-dom";
 import { Area, CartesianGrid, ComposedChart, Legend, Line, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { api, qs } from "@/lib/api";
 import { usePrefs } from "@/lib/context";
-import { CRITICAL, INK, INK2 } from "@/lib/colors";
+import { CRITICAL, cropColor, INK, INK2 } from "@/lib/colors";
 import { fmtDate, fmtMonth, num, pct, priceIn, priceLabel } from "@/lib/format";
 import { NativeSelect } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -49,11 +49,11 @@ function FanChart({ d, unit }: { d: any; unit: "quintal" | "kg" }) {
           }}
         />
         <Legend />
-        <Area dataKey="band" name="q10–q90" stroke="none" fill="var(--s1)" fillOpacity={0.2} isAnimationActive={false} />
+        <Area dataKey="band" name="q10–q90" stroke="none" fill={cropColor(d.crop)} fillOpacity={0.2} isAnimationActive={false} />
         <Line dataKey="hist" name="history (monthly modal)" stroke={INK} strokeWidth={2} dot={false} isAnimationActive={false} connectNulls />
-        <Line dataKey="q50" name="median (q50)" stroke="var(--s1)" strokeWidth={2} strokeDasharray="6 4" dot={{ r: 3 }} isAnimationActive={false} />
+        <Line dataKey="q50" name="median (q50)" stroke={cropColor(d.crop)} strokeWidth={2} strokeDasharray="6 4" dot={{ r: 3 }} isAnimationActive={false} />
         <ReferenceLine x={today} stroke={CRITICAL} strokeDasharray="3 3" label={{ value: "today", fill: CRITICAL, fontSize: 11, position: "insideTopLeft" }} />
-        {d.floor && <ReferenceLine y={priceIn(d.floor, unit) ?? undefined} stroke={CRITICAL} strokeDasharray="5 4" label={{ value: "price floor", fill: CRITICAL, fontSize: 11, position: "insideBottomRight" }} />}
+        {d.floor && <ReferenceLine y={priceIn(d.floor, unit) ?? undefined} stroke={INK2} strokeDasharray="5 4" label={{ value: "price floor", fill: INK2, fontSize: 11, position: "insideBottomRight" }} />}
       </ComposedChart>
     </ResponsiveContainer>
   );
@@ -204,7 +204,7 @@ export default function ForecastPage() {
                   </p>
                 )}
               </Section>
-              <div className="grid gap-5 xl:grid-cols-2">
+              <div className="grid gap-5 [&>*]:min-w-0 xl:grid-cols-2">
                 <Section title="Forecast table (from the origin)" help="What the backtest measured: 1–9 months after the last month with data. Many of these months are already in the past (CEDA has not published them yet).">
                   <DataTable
                     rows={d.fan}

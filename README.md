@@ -54,13 +54,13 @@ make serve          # = uv run --extra web farm serve  ->  http://localhost:8787
 ```
 
 `farm serve [--port 8787] [--host 127.0.0.1] [--no-browser]` runs a local FastAPI server that
-serves the React app and a JSON API over the same pipeline functions the CLI uses. Every CLI
+serves the React app and a JSON API over the same pipeline functions the CLI uses. Pages are grouped as Decide (Today, Plan, Harvest window), Understand (Prices, Forecast, Weather, Crops) and Maintain (Data, Jobs, Plots, Settings), plus Help; on a phone (390 px) the sidebar becomes a bottom tab bar (Today / Plan / Prices / More). Every CLI
 command is reachable from the UI, and every control has an (i) explaining what it does:
 
 | page | what it is for |
 |---|---|
-| Dashboard | data banner (SYNTHETIC in red, or real data with its age), first-run checklist with run buttons, last refresh per step with timings and warnings, plan headline numbers, this season's rain; *Refresh quick / full / re-model only*, each confirmed with the dry-run request count and ETA |
-| Data | coverage matrix (commodity x district: date range, rows), sources, cache sizes, the CEDA ingest (profile, workers, rate, cancel), Agmarknet 2.0 CSV upload with export instructions, why the archive lags ~13 months |
+| Today (home) | freshness strip (SYNTHETIC in red or real data, newest price and its age, last refresh) with one *Update* button (quick refresh if prices were last fetched > 20 h ago, else re-model; confirmed with the dry-run request count); **What should I plant next?** for the next 3 planting months, top 5 crops for red and for clay plots with planting window, expected margin per plot and per acre, p10, chance of loss, the reason, the price model and a *placeholder costs* flag, with a chance-of-loss filter; the plan's next 90 days; *Needs your attention* with a fix button per item; 7-day weather and this season's rain |
+| Data | *Last refresh* (each step's time and note; refresh quick / full / re-model only), coverage matrix (commodity x district: date range, rows), sources, cache sizes, the CEDA ingest (profile, workers, rate, cancel), Agmarknet 2.0 CSV upload with export instructions, why the archive lags ~13 months |
 | Crops | searchable catalog (English / Tamil / aliases), filters, a drawer with sources vs PLACEHOLDERS and an in-place cost/yield editor for `config/crops.yaml` (comments kept, change log in `config/crops_changes.jsonl`) |
 | Prices | multi-crop, multi-district, daily/monthly/long history, min-max band, arrivals, seasonal index, year-over-year; manual-annual and scenario crops show their tables |
 | Harvest window | crop, planting date, irrigation, method; histogram with p10/median/p90 and breakeven, the per-year evidence, margins per acre and per plot, live yield/cost overrides, which model produced it |
@@ -100,7 +100,7 @@ After the first full pull, one command keeps everything current (see "Refresh wo
 ```bash
 make refresh-quick      # incremental CEDA ingest (quick profile) + rebuild every model and report
 make status             # what ran, when, row counts, latest data date, warnings
-make serve              # web app at http://localhost:8787 (the Dashboard has the same refresh buttons)
+make serve              # web app at http://localhost:8787 (Today has the same Update button)
 ```
 
 ### Offline / development (synthetic data)

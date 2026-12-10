@@ -1,21 +1,58 @@
 import * as React from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useSearchParams } from "react-router-dom";
-import { Area, CartesianGrid, ComposedChart, Legend, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { Area, CartesianGrid, ComposedChart, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { api, qs } from "@/lib/api";
 import { usePrefs } from "@/lib/context";
 import { cropOptions, useCrops } from "@/lib/queries";
-import { colorMap, CRITICAL, INK2 } from "@/lib/colors";
+import { cropColor, cropColors, CRITICAL, DASHES, INK2, OTHER } from "@/lib/colors";
 import { fmtDate, fmtMonth, fmtPrice, MONTHS, num, priceIn, priceLabel } from "@/lib/format";
 import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Banner, DataTable, EmptyState, Field, HowToRead, PageHeader, Q, Section, SyntheticNote } from "@/components/common";
+import { CropLegend } from "@/components/gantt";
 import { CropPicker } from "@/components/crop-picker";
 import { cn } from "@/lib/utils";
 
-function PriceChart({ series, unit, floors, band }: { series: any[]; unit: "quintal" | "kg"; floors: { crop: string; floor: number }[]; band: boolean }) {
-  const names = React.useMemo(() => Array.from(new Set(series.map((r) => r.series))).sort(), [series]);
-  const colors = colorMap(names);
+/** Series are "commodity @ district": colour = the crop's colour, dash = the district. */
+type Enc = { color: (series: string) => string; dash: (series: string) => string; legend: React.ReactNode };
+function useEncoding(series: any[], cropOf: Record<string, string>, crops: string[]): Enc {
+  return React.useMemo(() => {
+    const colors = cropColors(crops);
+    const names = Array.from(new Set(series.map((r) => r.series as string)));
+    const dists = Array.from(new Set(names.map((n) => n.split(" @ ")[1] ?? ""))).sort();
+    const comms = Array.from(new Set(names.map((n) => n.split(" @ ")[0])));
+    const shownCrops = crops.filter((c) => comms.some((k) => cropOf[k] === c));
+    const color = (n: string) => colors[cropOf[n.split(" @ ")[0]]] ?? OTHER;
+    const dash = (n: string) => DASHES[Math.max(0, dists.indexOf(n.split(" @ ")[1] ?? "")) % DASHES.length];
+    const legend = (
+      <CropLegend
+        crops={shownCrops}
+        colors={colors}
+        extra={
+          dists.length > 1 ? (
+            <span className="inline-flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+              {dists.map((d, i) => (
+                <span key={d} className="inline-flex items-center gap-1">
+                  <svg width="22" height="8" aria-hidden>
+                    <line x1="0" y1="4" x2="22" y2="4" stroke="var(--chart-ink-2)" strokeWidth="2" strokeDasharray={DASHES[i % DASHES.length]} />
+                  </svg>
+                  {d}
+                </span>
+              ))}
+            </span>
+          ) : dists[0] ? (
+            <span className="text-xs text-muted-foreground">{dists[0]}</span>
+          ) : null
+        }
+      />
+    );
+    return { color, dash, legend };
+  }, [series, cropOf, crops]);
+}
+
+function PriceChart({ series, unit, floors, band, enc }: { series: any[]; unit: "quintal" | "kg"; floors: { crop: string; floor: number }[]; band: boolean; enc: Enc }) {
+  const names = React.useMemo(() => Array.from(new Set(series.map((r) => r.series as string))).sort(), [series]);
   const data = React.useMemo(() => {
     const byDate: Record<string, any> = {};
     series.forEach((r) => {
@@ -26,8 +63,10 @@ function PriceChart({ series, unit, floors, band }: { series: any[]; unit: "quin
     return Object.values(byDate).sort((a: any, b: any) => (a.date < b.date ? -1 : 1));
   }, [series, unit]);
   return (
-    <ResponsiveContainer width="100%" height={380}>
-      <ComposedChart data={data} margin={{ top: 8, right: 16, left: 8, bottom: 0 }}>
+    <div className="space-y-3">
+    {enc.legend}
+    <ResponsiveContainer width="100%" height={360}>
+      <ComposedChart data={data} margin={{ top: 8, right: 12, left: 0, bottom: 0 }}>
         <CartesianGrid vertical={false} />
         <XAxis dataKey="date" tickFormatter={(d) => fmtMonth(d)} minTickGap={40} stroke="var(--chart-axis)" />
         <YAxis tickFormatter={(v) => num(v)} width={64} stroke="var(--chart-axis)" label={{ value: priceLabel(unit), angle: -90, position: "insideLeft", fill: INK2, fontSize: 11 }} />
@@ -35,67 +74,72 @@ function PriceChart({ series, unit, floors, band }: { series: any[]; unit: "quin
           labelFormatter={(d) => fmtDate(d)}
           formatter={(v: any, n: any) => (Array.isArray(v) ? [`${num(v[0], 1)} – ${num(v[1], 1)}`, `${String(n).replace("__band", "")} min–max`] : [num(v, unit === "kg" ? 1 : 0), n])}
         />
-        <Legend />
         {band &&
           names.map((n) => (
-            <Area key={`${n}b`} dataKey={`${n}__band`} stroke="none" fill={colors[n]} fillOpacity={0.15} legendType="none" isAnimationActive={false} connectNulls />
+            <Area key={`${n}b`} dataKey={`${n}__band`} stroke="none" fill={enc.color(n)} fillOpacity={0.14} legendType="none" isAnimationActive={false} connectNulls />
           ))}
         {names.map((n) => (
-          <Line key={n} dataKey={n} stroke={colors[n]} strokeWidth={2} dot={false} isAnimationActive={false} connectNulls />
+          <Line key={n} dataKey={n} stroke={enc.color(n)} strokeDasharray={enc.dash(n)} strokeWidth={2} dot={false} isAnimationActive={false} connectNulls />
         ))}
         {floors.map((f) => (
-          <ReferenceLine key={f.crop} y={priceIn(f.floor, unit) ?? undefined} stroke={CRITICAL} strokeDasharray="5 4" label={{ value: `${f.crop} price floor`, fill: CRITICAL, fontSize: 11, position: "insideTopRight" }} />
+          <ReferenceLine key={f.crop} y={priceIn(f.floor, unit) ?? undefined} stroke={INK2} strokeDasharray="5 4" label={{ value: `${f.crop} price floor (MSP)`, fill: INK2, fontSize: 11, position: "insideTopRight" }} />
         ))}
       </ComposedChart>
     </ResponsiveContainer>
+    </div>
   );
 }
 
-function ArrivalsChart({ series }: { series: any[] }) {
-  const names = Array.from(new Set(series.map((r) => r.series))).sort();
-  const colors = colorMap(names);
+function ArrivalsChart({ series, enc }: { series: any[]; enc: Enc }) {
+  const names = Array.from(new Set(series.map((r) => r.series as string))).sort();
   const byDate: Record<string, any> = {};
   series.forEach((r) => r.arrivals_tonnes !== null && ((byDate[r.date] ??= { date: r.date })[r.series] = r.arrivals_tonnes));
   const data = Object.values(byDate).sort((a: any, b: any) => (a.date < b.date ? -1 : 1));
   if (!data.length) return <p className="text-sm text-muted-foreground">No arrivals recorded for this selection (the quick ingest fetches prices only; use the full profile or Agmarknet exports for arrivals).</p>;
   return (
+    <div className="space-y-3">
+    {enc.legend}
     <ResponsiveContainer width="100%" height={240}>
       <LineChart data={data} margin={{ top: 8, right: 16, left: 8, bottom: 0 }}>
         <CartesianGrid vertical={false} />
         <XAxis dataKey="date" tickFormatter={(d) => fmtMonth(d)} minTickGap={40} stroke="var(--chart-axis)" />
         <YAxis width={64} tickFormatter={(v) => num(v)} stroke="var(--chart-axis)" label={{ value: "tonnes", angle: -90, position: "insideLeft", fill: INK2, fontSize: 11 }} />
         <Tooltip labelFormatter={(d) => fmtDate(d)} formatter={(v: any) => `${num(v, 1)} t`} />
-        <Legend />
         {names.map((n) => (
-          <Line key={n} dataKey={n} stroke={colors[n]} strokeWidth={2} dot={false} isAnimationActive={false} connectNulls />
+          <Line key={n} dataKey={n} stroke={enc.color(n)} strokeDasharray={enc.dash(n)} strokeWidth={2} dot={false} isAnimationActive={false} connectNulls />
         ))}
       </LineChart>
     </ResponsiveContainer>
+    </div>
   );
 }
 
-function SeasonalChart({ rows }: { rows: any[] }) {
-  const names = Array.from(new Set(rows.map((r) => r.commodity))).sort();
-  const colors = colorMap(names);
+function SeasonalChart({ rows, cropOf, crops }: { rows: any[]; cropOf: Record<string, string>; crops: string[] }) {
+  const names = Array.from(new Set(rows.map((r) => r.commodity as string))).sort();
+  const cc = cropColors(crops);
+  const colors = Object.fromEntries(names.map((n) => [n, cc[cropOf[n]] ?? OTHER]));
+  const shown = crops.filter((c) => names.some((n) => cropOf[n] === c));
   const data = Array.from({ length: 12 }, (_, i) => {
     const d: any = { month: MONTHS[i] };
     rows.filter((r) => r.month === i + 1).forEach((r) => (d[r.commodity] = r.index));
     return d;
   });
   return (
+    <div className="space-y-3">
+    <CropLegend crops={shown} colors={cc} />
     <ResponsiveContainer width="100%" height={260}>
       <LineChart data={data} margin={{ top: 8, right: 16, left: 0, bottom: 0 }}>
         <CartesianGrid vertical={false} />
         <XAxis dataKey="month" stroke="var(--chart-axis)" />
         <YAxis domain={["auto", "auto"]} tickFormatter={(v) => v.toFixed(2)} width={48} stroke="var(--chart-axis)" />
         <Tooltip formatter={(v: any) => `${v.toFixed(2)} (${v >= 1 ? "+" : ""}${((v - 1) * 100).toFixed(0)}% vs the year)`} />
-        <Legend />
         <ReferenceLine y={1} stroke={INK2} strokeDasharray="3 3" />
         {names.map((n) => (
           <Line key={n} dataKey={n} stroke={colors[n]} strokeWidth={2} dot={{ r: 4 }} isAnimationActive={false} />
         ))}
       </LineChart>
     </ResponsiveContainer>
+    </div>
   );
 }
 
@@ -110,7 +154,7 @@ function ManualView({ v }: { v: any }) {
           <XAxis dataKey="year" stroke="var(--chart-axis)" />
           <YAxis width={64} tickFormatter={(x) => num(x)} stroke="var(--chart-axis)" label={{ value: priceLabel(unit), angle: -90, position: "insideLeft", fill: INK2, fontSize: 11 }} />
           <Tooltip formatter={(x: any) => `${num(x)} ${priceLabel(unit)}`} />
-          <Line type="stepAfter" dataKey="price" name={v.name} stroke="var(--s1)" strokeWidth={2} dot={{ r: 4 }} isAnimationActive={false} />
+          <Line type="stepAfter" dataKey="price" name={v.name} stroke={cropColor(v.crop)} strokeWidth={2} dot={{ r: 4 }} isAnimationActive={false} />
         </LineChart>
       </ResponsiveContainer>
       <DataTable
@@ -150,7 +194,7 @@ function YoyPivot({ rows, unit }: { rows: any[]; unit: "quintal" | "kg" }) {
                 return (
                   <td key={s} className="p-2 text-right" title={`${r.days} days with prices`}>
                     {num(priceIn(r.median_modal, unit), unit === "kg" ? 1 : 0)}
-                    {r.yoy_pct !== null && <span className={cn("ml-1 text-xs", r.yoy_pct < 0 ? "text-[var(--critical)]" : "text-muted-foreground")}>{r.yoy_pct > 0 ? "+" : ""}{num(r.yoy_pct, 0)}%</span>}
+                    {r.yoy_pct !== null && <span className={cn("ml-1 text-xs", r.yoy_pct < 0 ? "text-destructive" : "text-muted-foreground")}>{r.yoy_pct > 0 ? "+" : ""}{num(r.yoy_pct, 0)}%</span>}
                   </td>
                 );
               })}
@@ -160,6 +204,53 @@ function YoyPivot({ rows, unit }: { rows: any[]; unit: "quintal" | "kg" }) {
       </table>
       <p className="mt-1 text-xs text-muted-foreground">Median modal price per year ({priceLabel(unit)}) and the change from the year before.</p>
     </div>
+  );
+}
+
+function MandiSections({ d, sel, unit }: { d: any; sel: string[]; unit: "quintal" | "kg" }) {
+  const cropOf = React.useMemo(() => {
+    const m: Record<string, string> = {};
+    d.views.filter((v: any) => v.kind === "mandi").forEach((v: any) => (m[v.commodity] ??= v.crop));
+    return m;
+  }, [d.views]);
+  const enc = useEncoding(d.series, cropOf, sel);
+  return (
+
+              <>
+                <Section
+                  title={`Modal price: ${d.commodities.join(", ")}`}
+                  help="The modal price is the most common price of the day's lots. The shaded band is the day's min–max (shown for up to 4 series). Dashed red = legal price floor (MSP/FRP) where one exists."
+                  description={d.series.length ? `${fmtDate(d.series[0].date)} – ${fmtDate(d.series[d.series.length - 1].date)}, ${priceLabel(unit)}` : undefined}
+                >
+                  {d.series.length ? (
+                    <PriceChart
+                      enc={enc}
+                      series={d.series}
+                      unit={unit}
+                      band={new Set(d.series.map((r: any) => r.series)).size <= 4}
+                      floors={d.views.filter((v: any) => v.kind === "mandi" && v.floor).map((v: any) => ({ crop: v.crop, floor: v.floor }))}
+                    />
+                  ) : (
+                    <p className="text-sm text-muted-foreground">No rows for this selection; widen the dates or tick other districts.</p>
+                  )}
+                </Section>
+                <Section title="Arrivals" help="Tonnes reaching the mandi. Price usually moves against arrivals: gluts push prices down.">
+                  <ArrivalsChart series={d.series} enc={enc} />
+                </Section>
+                <div className="grid gap-5 [&>*]:min-w-0 lg:grid-cols-2">
+                  <Section
+                    title="Seasonal index"
+                    help="Each month's typical price divided by that year's typical price, median across markets and years. 1.2 = usually 20% above the annual level. From reports/seasonality_index.csv."
+                    description="Above 1 = usually dear that month; below 1 = usually cheap. Plant so the harvest lands in dear months - but remember everyone else can read this chart too."
+                  >
+                    {d.seasonal_index.length ? <SeasonalChart rows={d.seasonal_index} cropOf={cropOf} crops={sel} /> : <p className="text-sm text-muted-foreground">No seasonal index yet: run seasonality (a refresh does it).</p>}
+                  </Section>
+                  <Section title="Year over year" help="Median modal price per calendar year and the change from the year before. Big swings = a volatile crop (often a cobweb cycle).">
+                    <YoyPivot rows={d.yoy} unit={unit} />
+                  </Section>
+                </div>
+              </>
+            
   );
 }
 
@@ -245,41 +336,7 @@ export default function PricesPage() {
                     ))}
                 </Section>
               ))}
-            {d.commodities.length > 0 && (
-              <>
-                <Section
-                  title={`Modal price: ${d.commodities.join(", ")}`}
-                  help="The modal price is the most common price of the day's lots. The shaded band is the day's min–max (shown for up to 4 series). Dashed red = legal price floor (MSP/FRP) where one exists."
-                  description={d.series.length ? `${fmtDate(d.series[0].date)} – ${fmtDate(d.series[d.series.length - 1].date)}, ${priceLabel(unit)}` : undefined}
-                >
-                  {d.series.length ? (
-                    <PriceChart
-                      series={d.series}
-                      unit={unit}
-                      band={new Set(d.series.map((r: any) => r.series)).size <= 4}
-                      floors={d.views.filter((v: any) => v.kind === "mandi" && v.floor).map((v: any) => ({ crop: v.crop, floor: v.floor }))}
-                    />
-                  ) : (
-                    <p className="text-sm text-muted-foreground">No rows for this selection; widen the dates or tick other districts.</p>
-                  )}
-                </Section>
-                <Section title="Arrivals" help="Tonnes reaching the mandi. Price usually moves against arrivals: gluts push prices down.">
-                  <ArrivalsChart series={d.series} />
-                </Section>
-                <div className="grid gap-5 lg:grid-cols-2">
-                  <Section
-                    title="Seasonal index"
-                    help="Each month's typical price divided by that year's typical price, median across markets and years. 1.2 = usually 20% above the annual level. From reports/seasonality_index.csv."
-                    description="Above 1 = usually dear that month; below 1 = usually cheap. Plant so the harvest lands in dear months - but remember everyone else can read this chart too."
-                  >
-                    {d.seasonal_index.length ? <SeasonalChart rows={d.seasonal_index} /> : <p className="text-sm text-muted-foreground">No seasonal index yet: run seasonality (a refresh does it).</p>}
-                  </Section>
-                  <Section title="Year over year" help="Median modal price per calendar year and the change from the year before. Big swings = a volatile crop (often a cobweb cycle).">
-                    <YoyPivot rows={d.yoy} unit={unit} />
-                  </Section>
-                </div>
-              </>
-            )}
+            {d.commodities.length > 0 && <MandiSections d={d} sel={sel} unit={unit} />}
             <HowToRead>
               <p>Prices are mandi (wholesale market) prices in Rs/quintal; switch to Rs/kg at the top. What you receive at the farm gate is lower (the planner uses 85% by default).</p>
               <p>District series come from the CEDA mirror (a district average) and from your Agmarknet uploads (per market). Synthetic data, when present, is labelled in red.</p>

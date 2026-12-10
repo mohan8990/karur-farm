@@ -152,6 +152,28 @@ def create_app(paths: Paths | None = None, static_dir: Path | None = None) -> Fa
             d = date(t.year + (m <= t.month), m, 1)
         return J(S.harvest(paths, store, crop, d, irrigation, method, yield_units, cost))
 
+    @app.get("/api/recommend")
+    async def recommend(months: int = 3, max_ploss: Optional[float] = 0.3, irrigation: str = "flood",
+                        method: str = "blend", top: int = 5):
+        from farm.web import recommend as R
+        if not 1 <= months <= 6:
+            raise HTTPException(400, "months must be 1-6")
+        if max_ploss is not None and not 0 <= max_ploss <= 1:
+            raise HTTPException(400, "max_ploss must be between 0 and 1 (omit it for no filter)")
+        if irrigation not in ("flood", "drip"):
+            raise HTTPException(400, "irrigation must be flood or drip")
+        if method not in ("empirical", "forecast", "blend"):
+            raise HTTPException(400, "method must be empirical, forecast or blend")
+        if not 1 <= top <= 10:
+            raise HTTPException(400, "top must be 1-10")
+        out = await asyncio.to_thread(R.recommend, paths, store, months, irrigation, method, max_ploss, top)
+        return J(out)
+
+    @app.get("/api/attention")
+    def attention():
+        from farm.web import recommend as R
+        return J(R.attention(paths, store, jobs))
+
     @app.get("/api/forecast")
     def forecast(crop: Optional[str] = None, scope: Optional[str] = None):
         return J(S.forecast(paths, store, crop, scope))
