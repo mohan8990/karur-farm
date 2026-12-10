@@ -104,6 +104,7 @@ class SimParams:
     seed: int = 7
     include_multi_year: bool = False
     max_multi_year_share: float | None = None   # None -> crops.yaml defaults.max_multi_year_share
+    price_method: str = "empirical"   # empirical | forecast | blend (see farm.forecast.integrate)
 
 
 @dataclass
@@ -171,11 +172,23 @@ def annual_prices(s: pd.Series, years: list[int], months: list[int]) -> np.ndarr
 
 
 class PriceBook:
-    """Historical mandi prices per crop (agmarknet crops) plus the manual/scenario tables."""
+    """Historical mandi prices per crop (agmarknet crops) plus the manual/scenario tables.
+
+    ``method`` / ``forecast``: with ``blend`` or ``forecast`` and a
+    :class:`farm.forecast.integrate.ForecastSource`, agmarknet sub-annual plantings whose
+    harvest month is inside the backtested horizon also get forecast prices, rank-mapped
+    onto the historical years (see :meth:`forecast_prices`). ``forecast_usage`` records,
+    per crop, how many plantings used the forecast and why the others did not.
+    Price floors (crop.price_floor, e.g. paddy MSP) are applied to every price.
+    """
 
     def __init__(self, df: pd.DataFrame, cfg: CropConfig, markets: list[Market],
-                 crops: dict[str, Crop] | None = None) -> None:
+                 crops: dict[str, Crop] | None = None, method: str = "empirical",
+                 forecast=None) -> None:
         self.cfg = cfg
+        self.method = method
+        self.forecast = forecast if method != "empirical" else None
+        self.forecast_usage: dict[str, dict[str, int]] = {}
         self.crops = crops if crops is not None else cfg.enabled()
         self.series: dict[str, SeriesWindowMedian] = {}
         self.raw: dict[str, pd.Series] = {}
@@ -195,9 +208,11 @@ class PriceBook:
     def n_years(self) -> int:
         return len(self.years)
 
-    def prices(self, crop: Crop, month: int, day: int) -> tuple[np.ndarray, int]:
-        """Agmarknet sub-annual: (harvest-window price over self.years, NaNs filled; n real years)."""
-        k = ("w", crop.key, month, day)
+    def prices(self, crop: Crop, month: int, day: int, year: int | None = None) -> tuple[np.ndarray, int]:
+        """Agmarknet sub-annual: (harvest-window price over self.years, NaNs filled; n real years),
+        floored at the crop's price floor for a planting in ``year`` (latest floor if None).
+        A crop with a floor but no mandi rows is priced AT the floor (n = floor years)."""
+        k = ("w", crop.key, month, day, year if crop.has_floor else None)
         if k not in self._cache:
             wm = self.series.get(crop.key)
             pad = self.cfg.harvest_window_pad_days
@@ -206,7 +221,39 @@ class PriceBook:
                 for i, y in enumerate(self.years):
                     s, e = harvest_window(safe_date(y, month, day), crop, pad)
                     v[i] = wm.median(s, e)
-            self._cache[k] = _fill(v)
+            v, n = _fill(v)
+            if crop.has_floor:
+                when = None
+                if year is not None:
+                    s, e = harvest_window(safe_date(year, month, day), crop, pad)
+                    when = s + (e - s) / 2
+                if n == 0:
+                    v, n = np.full(len(self.years), crop.floor_for(when)), len(crop.price_floor)
+                else:
+                    v = crop.apply_floor(v, when)
+            self._cache[k] = (v, n)
+        return self._cache[k]
+
+    def forecast_prices(self, crop: Crop, plant: date) -> np.ndarray | None:
+        """Forecast harvest prices over self.years (rank-mapped onto the empirical years),
+        or None when the forecast does not apply (method empirical, multi-year or
+        non-mandi crop, harvest beyond the tested horizon, climatology selected)."""
+        if self.forecast is None or crop.multi_year or crop.price_source != "agmarknet":
+            return None
+        k = ("f", crop.key, plant)
+        if k not in self._cache:
+            from farm.forecast.integrate import harvest_mid, rank_mapped
+            hs, he = harvest_window(plant, crop, self.cfg.harvest_window_pad_days)
+            mid = harvest_mid(hs, he)
+            pick = self.forecast.pick(crop.key, mid)
+            u = self.forecast_usage.setdefault(crop.key, {})
+            lab = "forecast used" if pick.use else pick.reason.split(":")[0]
+            u[lab] = u.get(lab, 0) + 1
+            v, n = self.prices(crop, plant.month, plant.day, plant.year)
+            out = None
+            if pick.use and n:
+                out = crop.apply_floor(rank_mapped(v, pick), mid)
+            self._cache[k] = out
         return self._cache[k]
 
     def annual(self, crop: Crop) -> tuple[np.ndarray, int]:
@@ -215,13 +262,15 @@ class PriceBook:
         if k not in self._cache:
             v = annual_prices(self.raw.get(crop.key, pd.Series(dtype=float)), self.years,
                               crop.harvest_months)
-            self._cache[k] = _fill(v)
+            v, n = _fill(v)
+            self._cache[k] = (crop.apply_floor(v) if n else v, n)
         return self._cache[k]
 
     def evidence(self, crop: Crop, plant: date) -> int:
         """Number of independent price observations behind this crop's price model."""
         if crop.price_source == "agmarknet":
-            return (self.annual(crop) if crop.multi_year else self.prices(crop, plant.month, plant.day))[1]
+            return (self.annual(crop) if crop.multi_year
+                    else self.prices(crop, plant.month, plant.day, plant.year))[1]
         if crop.price_source == "manual_annual":
             return len(crop.manual_prices)
         return 10 ** 6  # scenario: a fully specified distribution
@@ -240,11 +289,14 @@ class DrawContext:
     manual/scenario draws per (crop, harvest calendar year)."""
 
     def __init__(self, book: PriceBook, n: int, rng: np.random.Generator,
-                 ydraw: np.ndarray | None = None) -> None:
+                 ydraw: np.ndarray | None = None, world: np.ndarray | None = None) -> None:
         self.book = book
         self.n = n
         self.rng = rng
         self.ydraw = ydraw if ydraw is not None else rng.integers(0, book.n_years, n)
+        # blend: per draw, "forecast world" (True) or "history world" (False), shared by every
+        # crop in the draw; from its own RNG so the main stream is unchanged.
+        self.world = world if world is not None else np.random.default_rng(987_654 + n).random(n) < 0.5
         self._cache: dict[tuple[str, int], tuple[np.ndarray, np.ndarray]] = {}
 
     def prices(self, crop: Crop, plant: date, k: int, offset_years: float) -> tuple[np.ndarray, np.ndarray]:
@@ -254,9 +306,15 @@ class DrawContext:
             if crop.multi_year:
                 v, _ = self.book.annual(crop)
                 return v[(self.ydraw + k) % len(v)], ones
-            v, _ = self.book.prices(crop, plant.month, plant.day)
-            return v[self.ydraw], ones
-        hy = (plant + timedelta(days=int(round(offset_years * 365)))).year
+            v, _ = self.book.prices(crop, plant.month, plant.day, plant.year)
+            fc = self.book.forecast_prices(crop, plant)
+            if fc is None:
+                return v[self.ydraw], ones
+            if self.book.method == "forecast":
+                return fc[self.ydraw], ones
+            return np.where(self.world, fc[self.ydraw], v[self.ydraw]), ones
+        hdate = plant + timedelta(days=int(round(offset_years * 365)))
+        hy = hdate.year
         key = (crop.key, hy)
         if key not in self._cache:
             if crop.price_source == "manual_annual":
@@ -264,11 +322,11 @@ class DrawContext:
                 base = vals[self.rng.integers(0, len(vals), self.n)]
                 s = crop.manual_jitter_sigma
                 jit = self.rng.lognormal(-s * s / 2, s, self.n) if s > 0 else ones
-                self._cache[key] = (base * jit, ones)
+                self._cache[key] = (crop.apply_floor(base * jit, hdate), ones)
             else:  # scenario
                 probs = np.array([sc.probability for sc in crop.scenarios])
                 idx = self.rng.choice(len(probs), size=self.n, p=probs / probs.sum())
-                price = np.array([sc.price for sc in crop.scenarios])[idx]
+                price = crop.apply_floor(np.array([sc.price for sc in crop.scenarios])[idx], hdate)
                 ym = np.array([sc.yield_multiplier for sc in crop.scenarios])[idx]
                 self._cache[key] = (price, ym)
         return self._cache[key]
@@ -321,9 +379,16 @@ def make_option(book: PriceBook, crop: Crop, plant: date, irrigation: str, seed:
     hf, ht = occupancy(crop, plant)
     n_real = book.evidence(crop, plant)
     if crop.price_source == "agmarknet" and not crop.multi_year:
-        price, n_real = book.prices(crop, plant.month, plant.day)
-        ctx = DrawContext(book, book.n_years, np.random.default_rng(seed),
-                          ydraw=np.arange(book.n_years))
+        price, n_real = book.prices(crop, plant.month, plant.day, plant.year)
+        ny = book.n_years
+        fc = book.forecast_prices(crop, plant)
+        if fc is not None and book.method == "blend":   # every year in both worlds, 50/50
+            ctx = DrawContext(book, 2 * ny, np.random.default_rng(seed),
+                              ydraw=np.concatenate([np.arange(ny), np.arange(ny)]),
+                              world=np.repeat([False, True], ny))
+        else:
+            ctx = DrawContext(book, ny, np.random.default_rng(seed), ydraw=np.arange(ny),
+                              world=np.ones(ny, dtype=bool))
     else:
         price = np.zeros(0)
         ctx = DrawContext(book, OPTION_SAMPLES, np.random.default_rng(seed))
@@ -557,9 +622,12 @@ def greedy_plan(
 
 def optimise(
     df: pd.DataFrame, cfg: CropConfig, plots: list[Plot], markets: list[Market], p: SimParams,
+    forecast=None,
 ) -> PlanResult:
-    """Greedy with random restarts; returns the best plan per the selection rule."""
-    book = PriceBook(df, cfg, markets, crops=scoped_crops(cfg, p))
+    """Greedy with random restarts; returns the best plan per the selection rule.
+    ``forecast`` (a ForecastSource) is used when ``p.price_method`` is blend/forecast."""
+    book = PriceBook(df, cfg, markets, crops=scoped_crops(cfg, p), method=p.price_method,
+                     forecast=forecast)
     options = build_options(book, cfg, p)
     if not options:
         raise ValueError("no feasible (crop, planting date) options - is there price data "
@@ -590,6 +658,8 @@ def optimise(
     m["meets_min_p10"] = m["p10_margin"] >= p.min_p10
     m["crops_considered"] = len(book.crops)
     m["options"] = len(options)
+    m["price_method"] = p.price_method
+    m["forecast_usage"] = forecast_usage_summary(book, p.price_method, forecast)
     params = {k: (str(v) if isinstance(v, date) else v) for k, v in asdict(p).items()}
     params["irrigation"] = cfg.irrigation
     params["turnaround_days"] = cfg.turnaround_days
@@ -600,9 +670,18 @@ def optimise(
                       plots=[(pl.id, pl.soil) for pl in plots])
 
 
+def forecast_usage_summary(book: PriceBook, method: str, forecast) -> dict:
+    """{"method", "forecast_available", "options_using_forecast", "by_crop": {crop: {reason: n}}}."""
+    used = sum(v.get("forecast used", 0) for v in book.forecast_usage.values())
+    return {"method": method, "forecast_available": forecast is not None and method != "empirical",
+            "options_using_forecast": int(used),
+            "options_checked": int(sum(sum(v.values()) for v in book.forecast_usage.values())),
+            "by_crop": book.forecast_usage}
+
+
 def evaluate_calendar(
     df: pd.DataFrame, cfg: CropConfig, plots: list[Plot], markets: list[Market],
-    p: SimParams, calendar: pd.DataFrame, return_plan: bool = False,
+    p: SimParams, calendar: pd.DataFrame, return_plan: bool = False, forecast=None,
 ) -> dict | tuple[dict, pd.DataFrame]:
     """Evaluate a user-supplied calendar (columns: plot, crop, plant [YYYY-MM-DD]).
 
@@ -610,7 +689,7 @@ def evaluate_calendar(
     ``return_plan=True`` also returns the plantings as a frame (same columns as plan.csv).
     """
     used = {str(c): cfg.crops[str(c)] for c in calendar["crop"].unique()}
-    book = PriceBook(df, cfg, markets, crops=used)
+    book = PriceBook(df, cfg, markets, crops=used, method=p.price_method, forecast=forecast)
     pl = {x.id: x for x in plots}
     idx: dict[tuple[str, date], Option] = {}
     assigns = []

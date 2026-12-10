@@ -100,6 +100,10 @@ class HarvestDist:
     price_source: str = "agmarknet"
     price_unit: str = "Rs/quintal"
     multi_year: bool = False
+    method: str = "empirical"           # empirical | forecast | blend (as requested)
+    price_model: str = "empirical"      # what actually produced the numbers (and why)
+    price_floor: float = float("nan")   # Rs per price unit (MSP/FRP), NaN = none
+    n_floored: int = 0                  # historical years lifted to the floor
 
     def row(self) -> dict:
         d = self.__dict__.copy()
@@ -160,19 +164,59 @@ def _summary(crop: Crop, month: int, day: int, v: np.ndarray, label: tuple[str, 
         multi_year=crop.multi_year)
 
 
+def next_plant_date(month: int, day: int, after: date | None = None) -> date:
+    """The first (month, day) on or after ``after`` (default: today)."""
+    a = after or date.today()
+    d = safe_date(a.year, month, day)
+    return d if d >= a else safe_date(a.year + 1, month, day)
+
+
+def _floor(crop: Crop, values: dict[int, float], when: date | None) -> tuple[dict[int, float], float, int]:
+    """Apply the crop's price floor (MSP/FRP) to a {year: price} map."""
+    f = crop.floor_for(when)
+    if not np.isfinite(f):
+        return values, float("nan"), 0
+    n = sum(1 for x in values.values() if x < f)
+    return {y: max(x, f) for y, x in values.items()}, float(f), n
+
+
 def distribution_any(
     df: pd.DataFrame, crop: Crop, markets: list[Market], month: int, day: int = 1, *,
-    irrigation: str = "flood", pad: int = 10,
+    irrigation: str = "flood", pad: int = 10, method: str = "empirical", forecast=None,
+    plant_year: int | None = None,
 ) -> HarvestDist:
     """Harvest-price distribution for any price source.
 
-    agmarknet sub-annual -> :func:`distribution`; agmarknet multi-year -> median over
-    ``harvest_months`` per calendar year; manual_annual -> the annual series (Rs/quintal);
-    scenario -> the probability-weighted scenario prices (n_years = 0).
+    agmarknet sub-annual -> :func:`distribution` (optionally blended with the forecast, see
+    farm.forecast.integrate); agmarknet multi-year -> median over ``harvest_months`` per
+    calendar year; manual_annual -> the annual series (Rs/quintal); scenario -> the
+    probability-weighted scenario prices (n_years = 0).
+
+    ``method`` empirical | forecast | blend. The forecast needs a ``forecast`` source
+    (:class:`farm.forecast.integrate.ForecastSource`) and an absolute planting year
+    (``plant_year``, default: the next such date from today); it only applies to agmarknet
+    sub-annual crops whose harvest month is within the backtested horizon. Price floors
+    (``price_floor_source``) apply to every price source.
     """
     if crop.price_source == "agmarknet" and not crop.multi_year:
         d = distribution(df, crop, markets, month, day, irrigation=irrigation, pad=pad)
-        return d
+        plant = (safe_date(plant_year, month, day) if plant_year else next_plant_date(month, day))
+        hs, he = harvest_window(plant, crop, pad)
+        from farm.forecast.integrate import FcPick, combine, harvest_mid
+        mid = harvest_mid(hs, he)
+        yearly, fl, nfl = _floor(crop, d.yearly, mid if crop.has_floor else None)
+        v = np.array(list(yearly.values()), dtype=float)
+        pick = (forecast.pick(crop.key, mid) if (forecast is not None and method != "empirical")
+                else FcPick(False, "no forecast available" if method != "empirical" else "empirical"))
+        vals, w, lab = combine(v, pick, method)
+        if pick.use and np.isfinite(fl):
+            vals = np.maximum(vals, fl)
+        if not len(vals) and np.isfinite(fl):        # no mandi rows at all: price AT the floor
+            vals, lab = np.array([fl]), "no mandi rows: priced at the floor"
+        out = _summary(crop, month, day, vals, (d.harvest_from, d.harvest_to), irrigation, yearly, w)
+        out.n_years = len(yearly)
+        out.method, out.price_model, out.price_floor, out.n_floored = method, lab, fl, nfl
+        return out
     months = crop.harvest_months or list(range(1, 13))
     label = (date(2001, min(months), 1).strftime("%b"), date(2001, max(months), 1).strftime("%b"))
     if crop.price_source == "agmarknet":
@@ -181,23 +225,38 @@ def distribution_any(
         from farm.analysis.simulate import annual_prices  # local import: avoid a cycle
         v = annual_prices(s, years, crop.harvest_months)
         yearly = {int(y): float(x) for y, x in zip(years, v) if np.isfinite(x)}
-        return _summary(crop, month, day, np.array(list(yearly.values())), label, irrigation, yearly)
+        yearly, fl, nfl = _floor(crop, yearly, None)
+        out = _summary(crop, month, day, np.array(list(yearly.values())), label, irrigation, yearly)
+        out.method, out.price_model, out.price_floor, out.n_floored = (
+            method, "empirical (multi-year: annual median; no forecast)", fl, nfl)
+        return out
     if crop.price_source == "manual_annual":
         yearly = {int(y): float(x) for y, x in sorted(crop.manual_prices.items())}
-        return _summary(crop, month, day, np.array(list(yearly.values())), ("annual", "series"),
-                        irrigation, yearly)
+        yearly, fl, nfl = _floor(crop, yearly, None)
+        out = _summary(crop, month, day, np.array(list(yearly.values())), ("annual", "series"),
+                       irrigation, yearly)
+        out.method, out.price_model, out.price_floor, out.n_floored = (
+            method, "manual annual series (no forecast)", fl, nfl)
+        return out
     prices = np.array([sc.price for sc in crop.scenarios])
     w = np.array([sc.probability for sc in crop.scenarios])
-    return _summary(crop, month, day, prices, ("scenario", "table"), irrigation, {}, weights=w)
+    fl = crop.floor_for(None)
+    if np.isfinite(fl):
+        prices = np.maximum(prices, fl)
+    out = _summary(crop, month, day, prices, ("scenario", "table"), irrigation, {}, weights=w)
+    out.method, out.price_model, out.price_floor = method, "scenario table (no forecast)", fl
+    return out
 
 
 def table_all(
     df: pd.DataFrame, cfg: CropConfig, markets: list[Market], day: int = 1,
     crops: list[str] | None = None, include_multi_year: bool = False,
+    method: str = "empirical", forecast=None, start: date | None = None,
 ) -> pd.DataFrame:
     """Every enabled crop x each allowed planting month (agmarknet sub-annual crops), or one
     row per crop where the price does not depend on the planting month (multi-year,
-    manual_annual, scenario)."""
+    manual_annual, scenario). Planting dates are the next occurrence on/after ``start``
+    (default today), which fixes the forecast horizon."""
     rows = []
     for key, crop in cfg.enabled(include_multi_year=include_multi_year).items():
         if crops and key not in crops:
@@ -206,6 +265,8 @@ def table_all(
         if crop.multi_year or crop.price_source != "agmarknet":
             months = months[:1]
         for m in months:
+            py = next_plant_date(m, day, start).year
             rows.append(distribution_any(df, crop, markets, m, day, irrigation=cfg.irrigation,
-                                         pad=cfg.harvest_window_pad_days).row())
+                                         pad=cfg.harvest_window_pad_days, method=method,
+                                         forecast=forecast, plant_year=py).row())
     return pd.DataFrame(rows)

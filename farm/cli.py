@@ -33,6 +33,17 @@ def _parse_day(s: Optional[str]) -> Optional[date]:
     return datetime.strptime(s, "%Y-%m-%d").date() if s else None
 
 
+METHOD_HELP = ("harvest price model: empirical (history only) | forecast (backtested quantile "
+               "forecast) | blend (50/50 mixture; default). Falls back to empirical where the "
+               "harvest month is beyond the tested horizon or climatology was selected.")
+
+
+def _check_method(method: str) -> str:
+    if method not in ("empirical", "forecast", "blend"):
+        raise typer.BadParameter("--method must be empirical, forecast or blend")
+    return method
+
+
 def _show(df: pd.DataFrame, title: str, max_rows: int = 40) -> None:
     t = Table(title=title, show_lines=False)
     for c in df.columns:
@@ -172,8 +183,11 @@ def harvest_dist_cmd(
     all_: bool = typer.Option(False, "--all", help="every enabled crop x allowed planting month"),
     include_multi_year: bool = typer.Option(False, "--include-multi-year",
                                             help="also list multi-year crops (annual price distribution)"),
+    method: str = typer.Option("blend", "--method", help=METHOD_HELP),
 ) -> None:
-    """Distribution of mandi price in the harvest window across past years."""
+    """Distribution of mandi price in the harvest window across past years (optionally
+    blended with the backtested forecast)."""
+    _check_method(method)
     from farm.analysis import harvest_dist as H
     from farm.analysis.common import local_markets
     paths = get_paths()
@@ -184,16 +198,19 @@ def harvest_dist_cmd(
     if all_ or not crop:
         from farm.pipeline import step_harvest_dist
         t = step_harvest_dist(paths, data, include_multi_year=include_multi_year, day=day,
-                              crops=[crop] if crop else None)["table"]
+                              crops=[crop] if crop else None, method=method)["table"]
         cols = ["crop", "price_source", "plant_month", "harvest_from", "harvest_to", "n_years", "p10",
-                "median", "p90", "breakeven", "frac_below_breakeven"]
+                "median", "p90", "breakeven", "frac_below_breakeven", "price_model"]
         _show(t[cols], "Harvest-window price (Rs/quintal; coconut Rs/nut)", max_rows=300)
         console.print(f"wrote {paths.reports / 'harvest_dist.csv'}")
         return
     if month is None:
         raise typer.BadParameter("--month is required with --crop (or use --all)")
+    from farm.pipeline import load_forecast_source
     d = H.distribution_any(data.df, cfg.crops[crop], mk, month, day, irrigation=cfg.irrigation,
-                           pad=cfg.harvest_window_pad_days)
+                           pad=cfg.harvest_window_pad_days, method=method,
+                           forecast=load_forecast_source(paths, method),
+                           plant_year=H.next_plant_date(month, day).year)
     console.print(d.row())
     _show(pd.DataFrame({"year": list(d.yearly), "harvest_price": list(d.yearly.values())}),
           "Per-year harvest-window median")
@@ -218,8 +235,10 @@ def simulate(
                                             help="let the optimiser plant multi-year crops (excluded by default)"),
     max_multi_year_share: Optional[float] = typer.Option(
         None, help="max share of acreage in multi-year crops (default: crops.yaml, 0.20)"),
+    method: str = typer.Option("blend", "--method", help=METHOD_HELP),
 ) -> None:
     """Optimise a staggered planting calendar and bootstrap its margin."""
+    _check_method(method)
     from farm.analysis import simulate as SIM
     from farm.analysis.common import local_markets
     paths = get_paths()
@@ -234,9 +253,12 @@ def simulate(
                       min_gap_days=min_gap_days, max_plots_per_batch=max_plots_per_batch,
                       labour_cap_acres=labour_cap, risk_aversion=risk_aversion, min_p10=min_p10,
                       restarts=restarts, n_draws=draws, yield_cv=yield_cv, seed=seed,
-                      include_multi_year=include_multi_year, max_multi_year_share=max_multi_year_share)
+                      include_multi_year=include_multi_year, max_multi_year_share=max_multi_year_share,
+                      price_method=method)
     if calendar:
-        m = SIM.evaluate_calendar(data.df, cfg, plots, mk, p, pd.read_csv(calendar))
+        from farm.pipeline import load_forecast_source
+        m = SIM.evaluate_calendar(data.df, cfg, plots, mk, p, pd.read_csv(calendar),
+                                  forecast=load_forecast_source(paths, method))
         console.print_json(json.dumps(m))
         return
     from farm.pipeline import SimOptions, step_simulate
@@ -245,7 +267,7 @@ def simulate(
         max_plots_per_batch=max_plots_per_batch, labour_cap=labour_cap,
         risk_aversion=risk_aversion, min_p10=min_p10, restarts=restarts, draws=draws,
         yield_cv=yield_cv, seed=seed, include_multi_year=include_multi_year,
-        max_multi_year_share=max_multi_year_share), data)
+        max_multi_year_share=max_multi_year_share, price_method=method), data)
     res = out["result"]
     files = {"csv": out["files"][0], "json": out["files"][1]}
     png = out["files"][2]
@@ -257,7 +279,68 @@ def simulate(
     m = res.metrics
     console.print(f"Expected margin Rs {m['expected_margin']:,.0f} | p10 Rs {m['p10_margin']:,.0f} | "
                   f"P(loss) {m['prob_loss']:.1%} | max drawdown (mean) Rs {m['max_drawdown_mean']:,.0f}")
+    fu = m.get("forecast_usage", {})
+    console.print(f"price method {method}: {fu.get('options_using_forecast', 0)} of "
+                  f"{fu.get('options_checked', 0)} mandi-priced options used the forecast"
+                  + ("" if fu.get("forecast_available") or method == "empirical"
+                     else " (no reports/forecast_latest.parquet - run `farm forecast`)"))
     console.print(f"wrote {files['csv']}, {files['json']}, {png}")
+
+
+@app.command()
+def backtest(
+    margin: float = typer.Option(0.05, help="learned model must beat seasonal-naive pinball loss by this"),
+    min_origins: int = typer.Option(24, help="... over at least this many backtest origin months"),
+    max_train_rows: int = typer.Option(60_000, help="cap on pooled GBM training rows per fold"),
+    max_folds: Optional[int] = typer.Option(None, help="only the most recent N folds"),
+) -> None:
+    """Rolling-origin backtest of climatology / seasonal-naive / GBM / ridge forecasts and
+    automatic model selection -> reports/forecast_backtest.{parquet,md}, forecast_selection.json."""
+    from farm.forecast.backtest import BacktestConfig, headline, verdict
+    from farm.pipeline import step_backtest
+    paths = get_paths()
+    data = load_prices(paths)
+    _banner_if_synthetic(data.sources)
+    out = step_backtest(paths, data, BacktestConfig(margin=margin, min_origins=min_origins,
+                                                    max_train_rows=max_train_rows, max_folds=max_folds),
+                        log=lambda m: console.print(m, markup=False))
+    res = out["result"]
+    hl = headline(res)
+    if not hl.empty:
+        h2 = hl.reset_index()
+        h2.columns = ["model"] + [f"h{c}" for c in hl.columns]
+        _show(h2, "Chosen model: number of commodities per horizon")
+    for c in ("onion", "tomato", "paddy", "turmeric"):
+        ch = res.selection.get("choices", {}).get(c)
+        if ch:
+            console.print(f"[bold]{c}[/bold]: {verdict(ch)}")
+    console.print(f"{out['folds']} folds in {out['backtest_seconds']:.0f}s; wrote "
+                  + ", ".join(Path(f).name for f in out["files"]))
+
+
+@app.command()
+def forecast(
+    crop: Optional[List[str]] = typer.Option(None, "--crop", help="crop key(s); default all mandi-priced crops"),
+    origin: Optional[str] = typer.Option(None, help="forecast origin YYYY-MM (default: last month with data)"),
+) -> None:
+    """q10/q50/q90 price for the next 1-9 months from the origin, using the backtest's model
+    choice -> reports/forecast_latest.{parquet,md}. Prints a STALENESS warning."""
+    from farm.pipeline import step_forecast
+    paths = get_paths()
+    data = load_prices(paths)
+    _banner_if_synthetic(data.sources)
+    out = step_forecast(paths, data, origin=origin, crops=crop)
+    console.print(Panel(out["staleness"], style="bold yellow", title="STALENESS"), markup=False)
+    if not out["selection_found"]:
+        console.print("no reports/forecast_selection.json: every horizon uses climatology. "
+                      "Run `farm backtest` first.", style="yellow")
+    t = out["result"].table
+    if len(t):
+        v = t[(t["kind"] == "from_origin") & (t["scope"] == "local")]
+        v = v[["crop", "horizon", "target_month", "model", "q10", "q50", "q90", "label"]].copy()
+        v["target_month"] = v["target_month"].dt.strftime("%Y-%m")
+        _show(v, "Forecast from the origin (scope: local market basket; Rs/quintal)", max_rows=60)
+    console.print("wrote " + ", ".join(out["files"]))
 
 
 @app.command()
@@ -300,7 +383,7 @@ def report() -> None:
         simulate(start=None, horizon_days=365, max_share=0.40, min_gap_days=14, max_plots_per_batch=2,
                  labour_cap=3.0, risk_aversion=0.5, min_p10=0.0, restarts=30, draws=4000,
                  yield_cv=0.15, seed=7, calendar=None, include_multi_year=False,
-                 max_multi_year_share=None)
+                 max_multi_year_share=None, method="blend")
     path = build_report(paths, data, load_crops(paths.config / "crops.yaml"),
                         load_markets(paths.config / "markets.yaml"), plan_csv, plan_json)
     console.print(f"wrote {path}")
@@ -337,9 +420,14 @@ def refresh(
                                             help="harvest-dist + simulate: include multi-year crops"),
     max_multi_year_share: Optional[float] = typer.Option(
         None, help="max share of acreage in multi-year crops (default: crops.yaml, 0.20)"),
+    method: str = typer.Option("blend", "--method", help=METHOD_HELP),
+    skip_backtest: bool = typer.Option(False, "--skip-backtest",
+                                       help="skip the forecast backtest (slowest step); reuse the "
+                                            "last reports/forecast_selection.json"),
 ) -> None:
-    """Rebuild everything: ingest (incremental) -> build-db -> seasonality -> harvest-dist
-    -> simulate -> report. Writes reports/refresh_status.json (see `farm status`).
+    """Rebuild everything: ingest (incremental) -> build-db -> seasonality -> backtest ->
+    forecast -> harvest-dist -> simulate -> report. Writes reports/refresh_status.json
+    (see `farm status`).
 
     Exit code 0 = OK, 1 = a modelling step failed, 2 = the ingest failed (e.g. no network)
     but the model was rebuilt from the data already on disk."""
@@ -349,13 +437,13 @@ def refresh(
     opts = RefreshOptions(
         skip_ingest=skip_ingest, profile=profile, full_refetch=full,
         ingest_start=_parse_day(ingest_start), sleep_s=sleep, recent_days=recent_days,
-        include_synthetic=include_synthetic,
+        include_synthetic=include_synthetic, skip_backtest=skip_backtest,
         sim=SimOptions(start=_parse_day(start), horizon_days=horizon_days, max_share=max_share,
                        min_gap_days=min_gap_days, max_plots_per_batch=max_plots_per_batch,
                        labour_cap=labour_cap, risk_aversion=risk_aversion, min_p10=min_p10,
                        restarts=restarts, draws=draws, yield_cv=yield_cv, seed=seed,
                        include_multi_year=include_multi_year,
-                       max_multi_year_share=max_multi_year_share))
+                       max_multi_year_share=max_multi_year_share, price_method=_check_method(method)))
 
     def log(msg: str) -> None:
         if msg.startswith("===="):

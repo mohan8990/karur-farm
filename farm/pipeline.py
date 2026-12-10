@@ -6,9 +6,14 @@ Steps, in order (each timed and recorded in ``reports/refresh_status.json``):
                 ``recent_days`` of today are fetched again; ``full_refetch`` ignores the cache)
 2. build-db     data/karur.duckdb
 3. seasonality  reports/seasonality*.csv + seasonality.png
-4. harvest-dist reports/harvest_dist.csv (every enabled crop x planting month)
-5. simulate     reports/plan.csv, plan_summary.json, calendar.png
-6. report       reports/latest.md
+4. backtest     rolling-origin forecast backtest + model selection:
+                reports/forecast_backtest.parquet/.md, forecast_selection.json
+                (``skip_backtest`` keeps the previous selection; it is the slowest step)
+5. forecast     reports/forecast_latest.parquet/.md (with the STALENESS label)
+6. harvest-dist reports/harvest_dist.csv (every enabled crop x planting month;
+                ``--method empirical|forecast|blend``)
+7. simulate     reports/plan.csv, plan_summary.json, calendar.png (same ``--method``)
+8. report       reports/latest.md
 
 The CLI (``farm refresh``) and the Streamlit UI call :func:`run_refresh`; the
 standalone commands (``farm seasonality`` ...) call the same ``step_*`` functions.
@@ -30,7 +35,7 @@ from farm.config import Paths, load_crops, load_markets, load_plots
 from farm.db import SYNTHETIC_SOURCE, build_db, load_prices
 
 STATUS_FILE = "refresh_status.json"
-STEPS = ("ingest", "build-db", "seasonality", "harvest-dist", "simulate", "report")
+STEPS = ("ingest", "build-db", "seasonality", "backtest", "forecast", "harvest-dist", "simulate", "report")
 #: warn when the newest price is older than this (CEDA itself lags ~13 months)
 STALE_DAYS = 450
 
@@ -70,6 +75,7 @@ class SimOptions:
     seed: int = 7
     include_multi_year: bool = False
     max_multi_year_share: Optional[float] = None
+    price_method: str = "blend"        # empirical | forecast | blend
 
     def params(self):
         from farm.analysis.simulate import SimParams
@@ -80,7 +86,7 @@ class SimOptions:
             risk_aversion=self.risk_aversion, min_p10=self.min_p10, restarts=self.restarts,
             n_draws=self.draws, yield_cv=self.yield_cv, seed=self.seed,
             include_multi_year=self.include_multi_year,
-            max_multi_year_share=self.max_multi_year_share)
+            max_multi_year_share=self.max_multi_year_share, price_method=self.price_method)
 
 
 @dataclass
@@ -93,6 +99,7 @@ class RefreshOptions:
     sleep_s: float = 0.75
     recent_days: Optional[int] = None   # default ceda.REFRESH_RECENT_DAYS
     include_synthetic: str = "auto"
+    skip_backtest: bool = False         # keep reports/forecast_selection.json from the last run
     sim: SimOptions = field(default_factory=SimOptions)
 
 
@@ -122,18 +129,67 @@ def step_seasonality(paths: Paths, data=None, commodities: list[str] | None = No
                       str(paths.reports / "seasonality_summary.csv"), str(png)]}
 
 
+def step_backtest(paths: Paths, data=None, cfg=None, log: Log = lambda m: None) -> dict:
+    """Rolling-origin backtest of every forecast model + automatic model selection."""
+    from farm.forecast.backtest import BacktestConfig, headline, run_backtest, write_reports
+    from farm.forecast.series import build_panel
+    data = data or load_prices(paths)
+    panel, bench = build_panel(paths, data)
+    res = run_backtest(panel, bench, cfg or BacktestConfig(), log=log)
+    files = write_reports(res, paths.reports, data.is_synthetic)
+    hl = headline(res)
+    winners = {int(h): hl[h].idxmax() for h in hl.columns} if not hl.empty else {}
+    return {"series": int(panel.groupby(["commodity", "scope"]).ngroups) if len(panel) else 0,
+            "folds": len(res.folds), "backtest_seconds": res.seconds,
+            "rows_scored": int(len(res.preds)), "winner_by_horizon": winners,
+            "files": [str(f) for f in files], "result": res}
+
+
+def step_forecast(paths: Paths, data=None, origin: str | None = None,
+                  crops: list[str] | None = None) -> dict:
+    """reports/forecast_latest.parquet/.md from the backtest's model selection."""
+    from farm.forecast.predict import load_selection, run_forecast, staleness_text, write_forecast
+    from farm.forecast.series import build_panel
+    data = data or load_prices(paths)
+    cfg = load_crops(paths.config / "crops.yaml")
+    panel, bench = build_panel(paths, data)
+    sel = load_selection(paths.reports)
+    res = run_forecast(panel, bench, cfg, sel, origin=origin, crops=crops)
+    files = write_forecast(res, paths.reports, data.is_synthetic)
+    t = res.table
+    fo = t[t["kind"] == "from_origin"] if len(t) else t
+    return {"origin": f"{res.origin:%Y-%m}", "lag_months": res.lag_months,
+            "staleness": staleness_text(res), "selection_found": sel is not None,
+            "rows": int(len(t)), "crop_status": (t["crop_status"].iat[0] if len(t) else None),
+            "models_used": (fo["model"].value_counts().to_dict() if len(fo) else {}),
+            "files": [str(f) for f in files], "result": res}
+
+
+def load_forecast_source(paths: Paths, method: str):
+    """The ForecastSource for harvest-dist/simulate, or None (method empirical / no forecast)."""
+    if method == "empirical":
+        return None
+    from farm.forecast.integrate import ForecastSource
+    return ForecastSource.load(paths.reports)
+
+
 def step_harvest_dist(paths: Paths, data=None, include_multi_year: bool = False, day: int = 1,
-                      crops: list[str] | None = None) -> dict:
+                      crops: list[str] | None = None, method: str = "blend",
+                      start: date | None = None) -> dict:
     from farm.analysis import harvest_dist as H
     from farm.analysis.common import local_markets
     data = data or load_prices(paths)
     cfg = load_crops(paths.config / "crops.yaml")
     mk = local_markets(load_markets(paths.config / "markets.yaml"))
-    t = H.table_all(data.df, cfg, mk, day=day, crops=crops, include_multi_year=include_multi_year)
+    fc = load_forecast_source(paths, method)
+    t = H.table_all(data.df, cfg, mk, day=day, crops=crops, include_multi_year=include_multi_year,
+                    method=method, forecast=fc, start=start or default_plan_start())
     paths.reports.mkdir(exist_ok=True)
     out = paths.reports / "harvest_dist.csv"
     t.to_csv(out, index=False)
+    used = int(t["price_model"].str.startswith(("blend", "forecast")).sum()) if len(t) else 0
     return {"rows": len(t), "crops": int(t["crop"].nunique()) if len(t) else 0, "table": t,
+            "method": method, "forecast_available": fc is not None, "rows_using_forecast": used,
             "files": [str(out)]}
 
 
@@ -145,7 +201,7 @@ def step_simulate(paths: Paths, opts: SimOptions, data=None) -> dict:
     plots = load_plots(paths.config / "plots.yaml")
     mk = local_markets(load_markets(paths.config / "markets.yaml"))
     p = opts.params()
-    res = SIM.optimise(data.df, cfg, plots, mk, p)
+    res = SIM.optimise(data.df, cfg, plots, mk, p, forecast=load_forecast_source(paths, p.price_method))
     files = SIM.save_result(res, paths.reports, data.is_synthetic)
     png = SIM.plot_calendar(res, p, paths.reports / "calendar.png",
                             "SYNTHETIC DATA" if data.is_synthetic else "")
@@ -251,7 +307,10 @@ def read_status(paths: Paths) -> dict | None:
 
 def _jsonable(d: dict) -> dict:
     """Drop the heavy in-memory objects the step functions return for the CLI/UI."""
-    return {k: v for k, v in d.items() if k not in ("result", "table", "summary", "params")}
+    out = {k: v for k, v in d.items() if k not in ("result", "table", "summary", "params")}
+    if isinstance(out.get("metrics"), dict):    # keep the status file small
+        out["metrics"] = {k: v for k, v in out["metrics"].items() if k != "forecast_usage"}
+    return out
 
 
 def run_refresh(paths: Paths, opts: RefreshOptions, log: Log = print,
@@ -315,11 +374,42 @@ def run_refresh(paths: Paths, opts: RefreshOptions, log: Log = print,
         run(2, "build-db", lambda: step_build_db(paths, opts.include_synthetic))
         data = load_prices(paths)
         run(3, "seasonality", lambda: step_seasonality(paths, data))
-        run(4, "harvest-dist", lambda: step_harvest_dist(paths, data, opts.sim.include_multi_year))
-        sim = run(5, "simulate", lambda: step_simulate(paths, opts.sim, data))
+        if opts.skip_backtest:
+            banner(4, "backtest")
+            from farm.forecast.predict import load_selection
+            prev = load_selection(paths.reports)
+            reason = "--skip-backtest" + ("; reusing reports/forecast_selection.json from "
+                                          f"{prev.get('generated_at')}" if prev else
+                                          "; no previous selection, forecasts use climatology")
+            status["steps"].append({"step": "backtest", "status": "skipped", "reason": reason,
+                                    "started_at": _now(), "finished_at": _now(), "seconds": 0.0})
+            log(f"     backtest: skipped ({reason})")
+        else:
+            run(4, "backtest", lambda: step_backtest(paths, data, log=log))
+        fc = run(5, "forecast", lambda: step_forecast(paths, data), fatal=False)
+        rec = status["steps"][-1]
+        if rec["status"] == "error":
+            warn.append(f"forecast failed ({rec['error']}); harvest-dist/simulate fell back to empirical")
+            (paths.reports / "forecast_latest.parquet").unlink(missing_ok=True)
+        elif fc:
+            warn.append(fc["staleness"])
+        hd = run(6, "harvest-dist", lambda: step_harvest_dist(
+            paths, data, opts.sim.include_multi_year, method=opts.sim.price_method,
+            start=opts.sim.start))
+        sim = run(7, "simulate", lambda: step_simulate(paths, opts.sim, data))
         if sim and not sim["metrics"].get("meets_min_p10", True):
             warn.append(f"simulate: no plan met --min-p10 {opts.sim.min_p10:,.0f}; kept the best p10")
-        run(6, "report", lambda: step_report(paths, data))
+        status["price_method"] = opts.sim.price_method
+        status["forecast"] = {
+            "origin": fc.get("origin") if fc else None, "lag_months": fc.get("lag_months") if fc else None,
+            "crop_status": fc.get("crop_status") if fc else None,
+            "models_used_from_origin": fc.get("models_used") if fc else {},
+            "harvest_dist_rows_using_forecast": hd.get("rows_using_forecast") if hd else None,
+            "simulate_options_using_forecast": (sim["metrics"]["forecast_usage"]["options_using_forecast"]
+                                                if sim else None),
+            "simulate_forecast_usage_by_crop": (sim["metrics"]["forecast_usage"]["by_crop"] if sim else {}),
+        }
+        run(8, "report", lambda: step_report(paths, data))
         status["ok"] = True
     except _Stop as exc:
         warn.append(f"stopped: {exc}")
@@ -365,4 +455,5 @@ def plan_start_from_summary(paths: Paths) -> date | None:
 
 __all__ = ["RefreshOptions", "SimOptions", "run_refresh", "read_status", "data_status",
            "step_build_db", "step_seasonality", "step_harvest_dist", "step_simulate", "step_report",
+           "step_backtest", "step_forecast", "load_forecast_source",
            "step_ingest", "STEPS", "default_plan_start", "plan_start_from_summary"]

@@ -91,7 +91,8 @@ def catalog_table(cfg: CropConfig) -> pd.DataFrame:
             "duration": dur, "duration_days": c.occupancy_days, "soil": ", ".join(c.soil_ok),
             "water": c.water_need, "labour": c.labour_intensity,
             "market_channel": ", ".join(c.market_channel), "enabled": c.enabled,
-            "sourced_fields": len(c.sources),
+            "sourced_fields": len(c.sources), "aliases": ", ".join(c.aliases),
+            "label": c.search_label(),
         })
     df = pd.DataFrame(rows)
     order = {"A": 0, "B": 1, "C": 2}
@@ -111,6 +112,27 @@ def filter_catalog(df: pd.DataFrame, **filters) -> pd.DataFrame:
         else:
             out = out[out[col].isin(want)]
     return out
+
+
+def crop_options(cfg: CropConfig) -> dict[str, str]:
+    """{crop key: searchable label} for EVERY crop in crops.yaml, ordered by display name.
+
+    The label is '<English> / <Tamil> (<key>) · alias, alias' so Streamlit's select/
+    multiselect type-ahead (a substring match on the label) finds a crop by any name."""
+    items = sorted(cfg.crops.items(), key=lambda kv: kv[1].display_name.lower())
+    return {k: c.search_label() for k, c in items}
+
+
+def search_crops(cat: pd.DataFrame, text: str) -> pd.DataFrame:
+    """Catalog rows whose searchable label (names, Tamil name, key, aliases) contains ``text``
+    (case-insensitive; also ignores spaces, so 'chinnavengayam' finds 'chinna vengayam')."""
+    if not text or not text.strip():
+        return cat
+    t = text.strip().lower()
+    lab = cat["label"].str.lower()
+    hit = lab.str.contains(t, regex=False) | lab.str.replace(" ", "", regex=False).str.contains(
+        t.replace(" ", ""), regex=False)
+    return cat[hit]
 
 
 def raw_crop_entry(paths: Paths, key: str) -> dict:
@@ -180,6 +202,63 @@ def price_series(df: pd.DataFrame, commodities: list[str], districts: list[str] 
             arrivals_tonnes=("arrivals_tonnes", lambda s: s.sum(min_count=1))).reset_index()
     g["series"] = g["commodity"] + " @ " + g["district"]
     return g[cols].sort_values(["series", "date"]).reset_index(drop=True)
+
+
+@dataclass
+class CropPriceView:
+    """What the Prices page can show for one crop (see :func:`crop_price_view`)."""
+
+    crop: str
+    kind: str                 # mandi | mandi_no_rows | manual | scenario
+    note: str
+    commodity: str | None = None
+    table: pd.DataFrame | None = None     # manual series / scenario table / monthly long history
+
+
+def crop_price_view(cfg: CropConfig, df: pd.DataFrame, paths: Paths, key: str,
+                    monthly_long: pd.DataFrame | None = None) -> CropPriceView:
+    """Classify a crop for the Prices page. Every crop gets something to show:
+
+    * ``mandi``          - daily/monthly mandi rows exist for its commodity;
+    * ``mandi_no_rows``  - a mandi-priced crop with no daily rows yet ("run refresh"); the
+      state-level monthly history is attached when it exists;
+    * ``manual``         - annual series from data/manual/<crop>.csv (Rs/kg and Rs/quintal);
+    * ``scenario``       - the crops.yaml scenario table (placeholders).
+    """
+    from farm.config import load_manual_prices
+    c = cfg.crops[key]
+    if c.price_source == "agmarknet":
+        if c.commodity and (df["commodity"] == c.commodity).any():
+            return CropPriceView(key, "mandi", f"mandi series `{c.commodity}`", c.commodity)
+        ml = None
+        if monthly_long is not None and not monthly_long.empty:
+            ml = monthly_long[monthly_long["commodity"] == c.commodity]
+            ml = ml if not ml.empty else None
+        floor = (f" Price floor: {c.floor_for():,.0f} Rs/quintal ({c.price_floor_source})."
+                 if c.has_floor else "")
+        return CropPriceView(key, "mandi_no_rows",
+                             f"no rows yet for mandi series `{c.commodity}` - run a refresh "
+                             f"(`farm refresh`; tier {c.tier} crops are not in the quick ingest's daily "
+                             "series, use `--profile full`)." + (" Showing the state-level monthly history."
+                                                                if ml is not None else "") + floor,
+                             c.commodity, ml)
+    if c.price_source == "manual_annual":
+        path = paths.manual / f"{key}.csv"
+        t = load_manual_prices(path)
+        t = (t.groupby("year").agg(price_rs_per_kg=("price_rs_per_kg", "mean"),
+                                   source_url=("source_url", "first"), note=("note", "first"))
+             .reset_index())
+        t["price_rs_per_quintal"] = t["price_rs_per_kg"] * 100
+        src = ", ".join(sorted({u.split("/")[2] for u in t["source_url"].dropna() if "//" in u}))
+        return CropPriceView(key, "manual",
+                             f"no daily mandi series - annual prices from data/manual/{key}.csv "
+                             f"(sources: {src or 'see CSV'})", None,
+                             t[["year", "price_rs_per_kg", "price_rs_per_quintal", "source_url", "note"]])
+    unit = "Rs/nos" if c.unit_kind == "count" else "Rs/quintal"
+    t = pd.DataFrame([{"scenario": s.name, "probability": s.probability, f"price ({unit})": s.price,
+                       "yield_multiplier": s.yield_multiplier} for s in c.scenarios])
+    return CropPriceView(key, "scenario", "no mandi series - scenario table from crops.yaml "
+                         "(ALL scenario prices are PLACEHOLDERS)", None, t)
 
 
 def seasonal_index_for(idx: pd.DataFrame, df: pd.DataFrame, commodities: list[str],
@@ -268,20 +347,26 @@ def _wq(v: np.ndarray, w: np.ndarray, q: float) -> float:
 
 def harvest_view(df: pd.DataFrame, cfg: CropConfig, markets: list, crop_key: str, plant: date,
                  irrigation: str = "flood", yield_units: float | None = None,
-                 cost: float | None = None) -> HarvestView:
+                 cost: float | None = None, method: str = "empirical", forecast=None) -> HarvestView:
+    """Harvest-window view for one crop/date. The per-year bars are history (floored at
+    the crop's price floor); the p10/median/p90 in ``dist`` follow ``method`` (see
+    ``dist.price_model`` for what actually produced them)."""
     from farm.analysis import harvest_dist as H
     crop = with_overrides(cfg.crops[crop_key], irrigation, yield_units, cost)
     d = H.distribution_any(df, crop, markets, plant.month, plant.day, irrigation=irrigation,
-                           pad=cfg.harvest_window_pad_days)
+                           pad=cfg.harvest_window_pad_days, method=method, forecast=forecast,
+                           plant_year=plant.year)
     ym = 1.0
     if crop.price_source == "scenario":
-        prices = np.array([s.price for s in crop.scenarios])
+        prices = np.asarray(crop.apply_floor(np.array([s.price for s in crop.scenarios])), dtype=float)
         w = np.array([s.probability for s in crop.scenarios])
         ym = np.array([s.yield_multiplier for s in crop.scenarios])
         labels = [s.name for s in crop.scenarios]
     else:
         labels = [str(y) for y in d.yearly]
         prices = np.array(list(d.yearly.values()), dtype=float)
+        if not len(prices) and np.isfinite(d.price_floor):   # no mandi rows: the floor is the price
+            labels, prices = ["price floor"], np.array([d.price_floor])
         w = np.ones(len(prices))
     m = margin_per_acre(crop, prices, irrigation, ym)
     w = w / w.sum() if len(w) else w
@@ -299,6 +384,62 @@ def harvest_frame(v: HarvestView) -> pd.DataFrame:
                          "weight": np.round(v.weights, 3), "margin_per_acre": np.round(v.margins),
                          "margin_per_plot": np.round(v.margins * v.plot_acres),
                          "below_breakeven": v.prices < v.breakeven})
+
+
+# --------------------------------------------------------------------------
+# Forecast
+# --------------------------------------------------------------------------
+
+
+def forecast_scopes(fc: pd.DataFrame, crop: str) -> list[str]:
+    if fc.empty:
+        return []
+    sc = sorted(fc.loc[fc["crop"] == crop, "scope"].unique())
+    return sorted(sc, key=lambda s: (s != "local", not s.startswith("state"), s))
+
+
+def forecast_fan(fc: pd.DataFrame, crop: str, scope: str) -> pd.DataFrame:
+    """from_origin rows for one crop/scope: target_month, horizon, model, q10, q50, q90, label."""
+    if fc.empty:
+        return pd.DataFrame(columns=["target_month", "horizon", "model", "q10", "q50", "q90", "label"])
+    f = fc[(fc["crop"] == crop) & (fc["scope"] == scope) & (fc["kind"] == "from_origin")]
+    return f.sort_values("horizon")[["target_month", "horizon", "model", "q10", "q50", "q90", "label",
+                                     "origin", "price_at_origin"]].reset_index(drop=True)
+
+
+def backtest_table(metrics: pd.DataFrame, selection: dict | None, commodity: str,
+                   scope: str | None = None) -> pd.DataFrame:
+    """model x horizon rows with MAPE %, coverage, skill and whether the model was chosen
+    for that (commodity, horizon). ``scope`` None = pooled over scopes (n-weighted)."""
+    cols = ["model", "horizon", "mape_pct", "coverage", "skill", "n_origins", "chosen"]
+    if metrics.empty:
+        return pd.DataFrame(columns=cols)
+    m = metrics[metrics["commodity"] == commodity]
+    if scope is not None:
+        m = m[m["scope"] == scope]
+    if m.empty:
+        return pd.DataFrame(columns=cols)
+    w = m.assign(wm=m["mape"] * m["n"], wc=m["coverage"] * m["n"], wp=m["pinball"] * m["n"])
+    g = w.groupby(["model", "horizon"]).agg(n=("n", "sum"), wm=("wm", "sum"), wc=("wc", "sum"),
+                                            wp=("wp", "sum"), n_origins=("n_origins", "max")).reset_index()
+    g["mape_pct"] = (100 * g["wm"] / g["n"]).round(1)
+    g["coverage"] = (g["wc"] / g["n"]).round(2)
+    pin = g["wp"] / g["n"]
+    sn = g[g["model"] == "seasonal_naive"].set_index("horizon")["wp"] / g[g["model"] == "seasonal_naive"].set_index("horizon")["n"]
+    g["skill"] = (1 - pin / g["horizon"].map(sn)).round(3)
+    ch = ((selection or {}).get("choices") or {}).get(commodity, {})
+    g["chosen"] = [ch.get(str(h), {}).get("model") == mdl for mdl, h in zip(g["model"], g["horizon"])]
+    return g[cols].sort_values(["model", "horizon"]).reset_index(drop=True)
+
+
+def backtest_pivot(bt: pd.DataFrame, value: str) -> pd.DataFrame:
+    """model x h1..h9 of one metric, chosen cells marked with '*'."""
+    if bt.empty:
+        return pd.DataFrame()
+    v = bt.assign(cell=[f"{'*' if c else ''}{x:g}" for x, c in zip(bt[value], bt["chosen"])])
+    p = v.pivot(index="model", columns="horizon", values="cell")
+    p.columns = [f"h{c}" for c in p.columns]
+    return p.reset_index()
 
 
 # --------------------------------------------------------------------------

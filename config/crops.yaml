@@ -57,6 +57,14 @@
 #   notes           regulatory / toxicity / export dependence / who to talk to
 #   sources         {field: url} - fields NOT listed here are PLACEHOLDER
 #   enabled         include in the optimiser (default true)
+#   aliases         alternate names/spellings (Tamil transliterations, trade names); the UI
+#                   search matches them
+#   price_floor_source  manual_annual:<file in data/manual/> - a per-season price FLOOR applied
+#                   to every price draw of this crop (mandi, manual or forecast): paddy MSP +
+#                   TN incentive, sugarcane FRP. CSV columns: year, price_rs_per_quintal (or
+#                   price_rs_per_kg), optional bonus_rs_per_quintal (added), source_url, note.
+#                   Future harvests use the latest year in the file.
+#   price_floor_season_start_month  month the floor file's `year` starts (default 10 = Oct-Sep)
 
 _refs:   # YAML anchors for the source URLs used below (ignored by the loader)
   cpg_h: &CPG_H https://agritech.tnau.ac.in/pdf/HORTICULTURE.pdf
@@ -108,6 +116,7 @@ crops:
   small_onion:
     display_name: "Small onion (aggregatum)"
     tamil_name: "சின்ன வெங்காயம்"
+    aliases: ["chinna vengayam", "sambar onion", "shallot", "aggregatum onion"]
     category: vegetable
     tier: A
     tier_reason: "Oddanchatram/Dindigul shallot belt; deep mandi market (but cobweb price cycle)"
@@ -130,6 +139,7 @@ crops:
   tomato:
     display_name: "Tomato"
     tamil_name: "தக்காளி"
+    aliases: ["thakkali"]
     category: vegetable
     tier: A
     tier_reason: "Oddanchatram is one of TN's largest tomato markets; extremely volatile prices"
@@ -150,6 +160,7 @@ crops:
   brinjal:
     display_name: "Brinjal"
     tamil_name: "கத்தரி"
+    aliases: ["kathari", "kathirikai", "eggplant", "aubergine"]
     category: vegetable
     tier: A
     tier_reason: "Staple of Oddanchatram/Dindigul markets; steady demand"
@@ -171,6 +182,7 @@ crops:
   bhindi:
     display_name: "Bhindi (okra)"
     tamil_name: "வெண்டை"
+    aliases: ["vendai", "vendakkai", "okra", "ladies finger"]
     category: vegetable
     tier: B
     tier_reason: "Easy, short, sells everywhere"
@@ -191,6 +203,7 @@ crops:
   green_chilli:
     display_name: "Green chilli"
     tamil_name: "பச்சை மிளகாய்"
+    aliases: ["pachai milagai"]
     category: vegetable
     tier: B
     tier_reason: "Well suited to red soil with irrigation; ordinary mandi market"
@@ -211,6 +224,7 @@ crops:
   dry_chilli:
     display_name: "Chilli (dry)"
     tamil_name: "மிளகாய் வற்றல்"
+    aliases: ["milagai vathal", "red chilli"]
     category: spice
     tier: B
     tier_reason: "Storable; sells to Virudhunagar/Paramakudi-type traders"
@@ -231,6 +245,7 @@ crops:
   cluster_beans:
     display_name: "Cluster beans"
     tamil_name: "கொத்தவரை"
+    aliases: ["kothavarai", "guar"]
     category: vegetable
     tier: B
     tier_reason: "Hardy, low input; TNAU lists it for Karur after maize"
@@ -250,6 +265,7 @@ crops:
   coriander:
     display_name: "Coriander (leaves)"
     tamil_name: "கொத்தமல்லி"
+    aliases: ["kothamalli", "cilantro"]
     category: vegetable
     tier: B
     tier_reason: "40-45 day cash crop; price spikes in monsoon"
@@ -269,6 +285,7 @@ crops:
   bitter_gourd:
     display_name: "Bitter gourd"
     tamil_name: "பாகற்காய்"
+    aliases: ["pavakkai", "karela"]
     category: vegetable
     tier: B
     tier_reason: "Good Dindigul/Tiruppur market; pandal cost"
@@ -290,6 +307,7 @@ crops:
   ridge_gourd:
     display_name: "Ridge gourd"
     tamil_name: "பீர்க்கங்காய்"
+    aliases: ["peerkangai", "turai"]
     category: vegetable
     tier: B
     tier_reason: "Standard cucurbit; Tiruppur market listed by TNAU"
@@ -309,6 +327,7 @@ crops:
   snake_gourd:
     display_name: "Snake gourd"
     tamil_name: "புடலங்காய்"
+    aliases: ["pudalangai"]
     category: vegetable
     tier: B
     tier_reason: "Standard cucurbit; Dindigul market"
@@ -328,6 +347,7 @@ crops:
   bottle_gourd:
     display_name: "Bottle gourd"
     tamil_name: "சுரைக்காய்"
+    aliases: ["suraikkai", "lauki"]
     category: vegetable
     tier: B
     tier_reason: "Standard cucurbit, low price per kg but heavy yield"
@@ -347,6 +367,7 @@ crops:
   ash_gourd:
     display_name: "Ash gourd"
     tamil_name: "வெண்பூசணி"
+    aliases: ["poosanikai", "white pumpkin"]
     category: vegetable
     tier: B
     tier_reason: "Stores well; festival/temple demand"
@@ -366,6 +387,7 @@ crops:
   pumpkin:
     display_name: "Pumpkin (red/parangi)"
     tamil_name: "பரங்கிக்காய்"
+    aliases: ["parangikai"]
     category: vegetable
     tier: B
     tier_reason: "Low labour, stores; Dindigul/Tiruppur markets"
@@ -385,6 +407,7 @@ crops:
   cucumber:
     display_name: "Cucumber"
     tamil_name: "வெள்ளரி"
+    aliases: ["vellari", "vellarikai"]
     category: vegetable
     tier: B
     tier_reason: "Short summer crop for local markets"
@@ -404,6 +427,7 @@ crops:
   watermelon:
     display_name: "Watermelon"
     tamil_name: "தர்பூசணி"
+    aliases: ["tharpoosani"]
     category: vegetable
     tier: B
     tier_reason: "Summer demand; sells to roadside/traders by the load"
@@ -423,6 +447,7 @@ crops:
   muskmelon:
     display_name: "Muskmelon"
     tamil_name: "முலாம்பழம்"
+    aliases: ["mulam pazham"]
     category: vegetable
     tier: B
     tier_reason: "Summer fruit; thinner market than watermelon"
@@ -442,6 +467,7 @@ crops:
   amaranthus:
     display_name: "Greens (amaranthus / keerai)"
     tamil_name: "கீரை (முளைக்கீரை)"
+    aliases: ["keerai", "mulai keerai", "greens"]
     category: vegetable
     tier: B
     tier_reason: "25-40 day crop; best sold direct at Uzhavar Sandhai"
@@ -462,6 +488,7 @@ crops:
   cowpea_veg:
     display_name: "Cowpea (vegetable pods)"
     tamil_name: "காராமணி"
+    aliases: ["karamani"]
     category: vegetable
     tier: B
     tier_reason: "Short legume; fixes N between heavy feeders"
@@ -481,6 +508,7 @@ crops:
   lablab:
     display_name: "Lablab / field bean (avarai, bush type)"
     tamil_name: "அவரை"
+    aliases: ["avarai", "avarakkai", "field bean"]
     category: vegetable
     tier: B
     tier_reason: "TNAU lists it for Karur/Dindigul garden land after maize/cotton"
@@ -501,6 +529,7 @@ crops:
   sweet_potato:
     display_name: "Sweet potato"
     tamil_name: "சர்க்கரைவள்ளிக் கிழங்கு"
+    aliases: ["sakkaravalli kizhangu"]
     category: vegetable
     tier: C
     tier_reason: "Agronomically fine, but thin and low-priced local market"
@@ -520,6 +549,7 @@ crops:
   tapioca:
     display_name: "Tapioca (cassava)"
     tamil_name: "மரவள்ளிக் கிழங்கு"
+    aliases: ["maravalli kizhangu", "cassava", "kappa"]
     category: vegetable
     tier: B
     tier_reason: "Hardy; sold to sago/starch units (Namakkal/Salem) by the load"
@@ -540,6 +570,7 @@ crops:
   moringa_annual:
     display_name: "Moringa / drumstick (annual PKM-1, one season)"
     tamil_name: "முருங்கை (செடி முருங்கை)"
+    aliases: ["murungai", "murungakkai", "drumstick", "moringa", "PKM-1"]
     category: vegetable
     tier: A
     tier_reason: "Aravakurichi/Oddanchatram are India's main drumstick markets; TNAU pattern for Karur"
@@ -566,6 +597,7 @@ crops:
   turmeric:
     display_name: "Turmeric (cured)"
     tamil_name: "மஞ்சள்"
+    aliases: ["manjal", "haldi"]
     category: spice
     tier: A
     tier_reason: "Karur is a TNAU-listed turmeric district; Erode is India's biggest turmeric market"
@@ -590,6 +622,7 @@ crops:
   maize:
     display_name: "Maize (grain)"
     tamil_name: "மக்காச்சோளம்"
+    aliases: ["makka cholam", "corn"]
     category: field
     tier: B
     tier_reason: "Poultry-feed demand (Namakkal) keeps a floor under prices"
@@ -609,6 +642,7 @@ crops:
   sorghum:
     display_name: "Sorghum / cholam (grain)"
     tamil_name: "சோளம்"
+    aliases: ["cholam", "jowar"]
     category: field
     tier: B
     tier_reason: "Drought-tolerant; grain + stover for cattle"
@@ -629,6 +663,7 @@ crops:
   pearl_millet:
     display_name: "Pearl millet / cumbu"
     tamil_name: "கம்பு"
+    aliases: ["kambu", "cumbu", "bajra"]
     category: field
     tier: B
     tier_reason: "Short, hardy; local demand"
@@ -648,6 +683,7 @@ crops:
   paddy:
     display_name: "Paddy (rice)"
     tamil_name: "நெல்"
+    aliases: ["nel", "rice paddy", "rice", "nellu"]
     category: field
     tier: C
     tier_reason: "Water-hungry, low margin on well water; only the clay plots can hold water"
@@ -662,18 +698,25 @@ crops:
     labour_intensity: med
     soil_ok: [clay]
     market_channel: [apmc_mandi, trader_contract]
-    notes: "Government DPC procurement at MSP + TN incentive is the real price floor."
-    sources: {planting_months: *WZ, yield: *COC_RICE, cost: *COC_RICE}
+    # Mandi series is the price model where present; MSP + TN incentive (DPC procurement)
+    # is a FLOOR. With no mandi rows at all (e.g. a quick-profile ingest skips tier C
+    # crops' daily series) the model prices paddy AT the floor.
+    price_floor_source: manual_annual:paddy_msp.csv
+    price_floor_season_start_month: 9          # TNCSC opens procurement on 1 September
+    notes: "Government DPC procurement at MSP + TN incentive is the real price floor (data/manual/paddy_msp.csv)."
+    sources: {planting_months: *WZ, yield: *COC_RICE, cost: *COC_RICE, price_floor: https://desagri.gov.in/wp-content/uploads/2025/12/MSP-Statement_English_As-on-12.12.2025.pdf}
 
   sugarcane:
     display_name: "Sugarcane (plant + 2 ratoons)"
     tamil_name: "கரும்பு"
+    aliases: ["karumbu", "ganna"]
     category: commercial
     tier: C
     tier_reason: "12-month cycles, very high water, sold only to a mill at FRP: low margin per acre-month"
     commodity: sugarcane
     price_source: manual_annual               # FRP series in data/manual/sugarcane.csv
     manual_recent_years: 4                    # FRP trends up; bootstrap only the latest years
+    price_floor_source: manual_annual:sugarcane.csv   # FRP is a legal minimum: jittered draws never go below it
     duration_days: 365
     harvest_span_days: 60
     planting_months: [12, 1, 2, 3, 4, 5]       # TNAU main season early Dec-Jan, mid Feb-Mar, late Apr-May
@@ -698,6 +741,7 @@ crops:
   black_gram:
     display_name: "Black gram (urad)"
     tamil_name: "உளுந்து"
+    aliases: ["ulundu", "urad"]
     category: pulse
     tier: B
     tier_reason: "Short legume, low input, decent price; YMV risk"
@@ -717,6 +761,7 @@ crops:
   green_gram:
     display_name: "Green gram (moong)"
     tamil_name: "பாசிப்பயறு"
+    aliases: ["pasi payaru", "moong"]
     category: pulse
     tier: B
     tier_reason: "Short legume, low input"
@@ -736,6 +781,7 @@ crops:
   red_gram:
     display_name: "Red gram (tur / pigeon pea)"
     tamil_name: "துவரை"
+    aliases: ["thuvarai", "tur", "arhar", "pigeon pea"]
     category: pulse
     tier: B
     tier_reason: "Hardy, MSP-backed; long-ish duration"
@@ -755,6 +801,7 @@ crops:
   horse_gram:
     display_name: "Horse gram (kollu)"
     tamil_name: "கொள்ளு"
+    aliases: ["kollu", "kulthi"]
     category: pulse
     tier: C
     tier_reason: "A rainfed catch crop - uneconomic use of irrigated land"
@@ -774,6 +821,7 @@ crops:
   cowpea_grain:
     display_name: "Cowpea (grain / thattai payaru)"
     tamil_name: "தட்டைப்பயறு"
+    aliases: ["thattai payaru", "lobia"]
     category: pulse
     tier: B
     tier_reason: "Short, drought-tolerant pulse with Karur-specific seasons"
@@ -796,6 +844,7 @@ crops:
   groundnut:
     display_name: "Groundnut (pods)"
     tamil_name: "நிலக்கடலை"
+    aliases: ["nilakadalai", "kadalai", "peanut"]
     category: oilseed
     tier: B
     tier_reason: "Classic red-soil crop; oil mills nearby"
@@ -815,6 +864,7 @@ crops:
   sesame:
     display_name: "Sesame (gingelly)"
     tamil_name: "எள்"
+    aliases: ["ellu", "gingelly", "til"]
     category: oilseed
     tier: B
     tier_reason: "Low water, short; Karur has two TNAU irrigated seasons"
@@ -834,6 +884,7 @@ crops:
   sunflower:
     display_name: "Sunflower"
     tamil_name: "சூரியகாந்தி"
+    aliases: ["sooriyagandhi"]
     category: oilseed
     tier: B
     tier_reason: "TNAU lists three Karur seasons; market is thin (oil mills, MSP)"
@@ -854,6 +905,7 @@ crops:
   castor:
     display_name: "Castor"
     tamil_name: "ஆமணக்கு"
+    aliases: ["amanakku"]
     category: oilseed
     tier: C
     tier_reason: "Long (150-160 d) for a low-value seed; prices set in Gujarat; thin local trade"
@@ -877,6 +929,7 @@ crops:
   cotton:
     display_name: "Cotton (seed cotton / kapas)"
     tamil_name: "பருத்தி"
+    aliases: ["paruthi", "kapas"]
     category: commercial
     tier: B
     tier_reason: "Tiruppur/Dindigul winter-irrigated cotton; CCI MSP floor; pink bollworm risk"
@@ -897,6 +950,7 @@ crops:
   chewing_tobacco:
     display_name: "Chewing tobacco (cured leaf)"
     tamil_name: "புகையிலை"
+    aliases: ["pugaiyilai", "tobacco"]
     category: commercial
     tier: A
     tier_reason: "Vedasandur/Dindigul chewing-tobacco belt with ICAR-CTRI station and local traders"
@@ -927,6 +981,7 @@ crops:
   betel_vine:
     display_name: "Betel vine (vetrilai)"
     tamil_name: "வெற்றிலை"
+    aliases: ["vetrilai", "paan"]
     category: plantation
     tier: B
     tier_reason: "Karur district grows betel (Cauvery belt); needs live standards, shade, daily water"
@@ -961,6 +1016,7 @@ crops:
   gloriosa:
     display_name: "Gloriosa superba / glory lily (seed)"
     tamil_name: "கண்வலிக் கிழங்கு (செங்காந்தள்)"
+    aliases: ["senganthal", "senkanthal", "sengandhal", "kanvali kizhangu", "kanvalli", "glory lily", "flame lily", "kalihari"]
     category: medicinal
     tier: A
     tier_reason: "Mulanur-Dharapuram-Oddanchatram-Aravakurichi is India's main glory-lily seed belt"
@@ -994,6 +1050,7 @@ crops:
   coleus:
     display_name: "Coleus forskohlii (medicinal root)"
     tamil_name: "மருந்துக் கூர்க்கன்"
+    aliases: ["marunthu koorkan", "forskohlii"]
     category: medicinal
     tier: C
     tier_reason: "Contract-only crop (extraction firms); TNAU pattern lists it after cotton in Dindigul"
@@ -1021,6 +1078,7 @@ crops:
   marigold:
     display_name: "Marigold (loose flower)"
     tamil_name: "செண்டுமல்லி"
+    aliases: ["sendu malli", "genda"]
     category: flower
     tier: B
     tier_reason: "Festival-driven demand; Dindigul/Madurai flower markets"
@@ -1041,6 +1099,7 @@ crops:
   chrysanthemum:
     display_name: "Chrysanthemum (loose flower)"
     tamil_name: "சாமந்தி"
+    aliases: ["samanthi", "sevanthi"]
     category: flower
     tier: B
     tier_reason: "Flower markets in Dindigul/Madurai/Coimbatore; festival season premium"
@@ -1061,6 +1120,7 @@ crops:
   jasmine:
     display_name: "Jasmine (malligai)"
     tamil_name: "மல்லிகை"
+    aliases: ["malligai", "malli", "mullai"]
     category: flower
     tier: B
     tier_reason: "Madurai/Dindigul jasmine trade; very high daily picking labour"
@@ -1088,6 +1148,7 @@ crops:
   crossandra:
     display_name: "Crossandra (kanakambaram)"
     tamil_name: "கனகாம்பரம்"
+    aliases: ["kanakambaram"]
     category: flower
     tier: B
     tier_reason: "Traditional TN loose flower; steady temple/wedding demand"
@@ -1113,6 +1174,7 @@ crops:
   tuberose:
     display_name: "Tuberose (sampangi)"
     tamil_name: "சம்பங்கி"
+    aliases: ["sampangi", "rajnigandha"]
     category: flower
     tier: B
     tier_reason: "Loose-flower and garland demand; Dindigul/Coimbatore markets"
@@ -1140,6 +1202,7 @@ crops:
   fodder_napier:
     display_name: "Cumbu-Napier hybrid grass CO (BN) 5 / CO (CN) 4 (fodder)"
     tamil_name: "கம்பு நேப்பியர் புல்"
+    aliases: ["napier", "CO-5", "fodder grass"]
     category: fodder
     tier: B
     tier_reason: "Excellent if there is a dairy (own or neighbours'); otherwise no market"
@@ -1173,6 +1236,7 @@ crops:
   moringa_ratoon:
     display_name: "Moringa PKM-1 annual sowing + 2 ratoons (3-year)"
     tamil_name: "முருங்கை (மறுதாம்பு)"
+    aliases: ["murungai", "murungakkai", "drumstick", "moringa", "ratoon"]
     category: vegetable
     tier: A
     tier_reason: "Aravakurichi drumstick market; TNAU Karur pattern is annual moringa + 2 ratoon years"
@@ -1199,6 +1263,7 @@ crops:
   curry_leaf:
     display_name: "Curry leaf"
     tamil_name: "கறிவேப்பிலை"
+    aliases: ["karuveppilai", "kariveppilai"]
     category: vegetable
     tier: B
     tier_reason: "Western-zone (Karamadai) specialty; leaf sold by the load to traders"
@@ -1224,6 +1289,7 @@ crops:
   coconut:
     display_name: "Coconut"
     tamil_name: "தென்னை"
+    aliases: ["thennai", "thengai"]
     category: plantation
     tier: A
     tier_reason: "Kangeyam/Vellakoil/Pollachi coconut & copra trade next door; low labour once established"
@@ -1255,6 +1321,7 @@ crops:
   mango:
     display_name: "Mango (grafted)"
     tamil_name: "மா"
+    aliases: ["maa", "mampazham"]
     category: fruit
     tier: B
     tier_reason: "Dindigul is a TNAU-listed mango district; long gestation"
@@ -1282,6 +1349,7 @@ crops:
   banana:
     display_name: "Banana (Poovan/Rasthali, main + 1 ratoon)"
     tamil_name: "வாழை"
+    aliases: ["vazhai", "poovan", "rasthali"]
     category: fruit
     tier: B
     tier_reason: "Karur is a TNAU-listed banana district; wind and price risk"
@@ -1306,6 +1374,7 @@ crops:
   papaya:
     display_name: "Papaya"
     tamil_name: "பப்பாளி"
+    aliases: ["pappali"]
     category: fruit
     tier: B
     tier_reason: "Fast-bearing fruit; ring-spot virus risk; sells to traders/papain units"
@@ -1330,6 +1399,7 @@ crops:
   guava:
     display_name: "Guava"
     tamil_name: "கொய்யா"
+    aliases: ["koyya"]
     category: fruit
     tier: B
     tier_reason: "Dindigul is a TNAU-listed guava district; two crops a year"
@@ -1355,6 +1425,7 @@ crops:
   sapota:
     display_name: "Sapota (chikoo)"
     tamil_name: "சப்போட்டா"
+    aliases: ["chikoo", "sapodilla"]
     category: fruit
     tier: B
     tier_reason: "Dindigul TNAU district; hardy on red soil; WZ pattern lists sapota"
@@ -1380,6 +1451,7 @@ crops:
   aonla:
     display_name: "Aonla / amla (Indian gooseberry)"
     tamil_name: "நெல்லி"
+    aliases: ["nellikai", "amla", "Indian gooseberry"]
     category: fruit
     tier: C
     tier_reason: "Hardy, but fresh market is thin and processor-dependent"
@@ -1405,6 +1477,7 @@ crops:
   acid_lime:
     display_name: "Acid lime"
     tamil_name: "எலுமிச்சை"
+    aliases: ["elumichai", "lemon", "lime"]
     category: fruit
     tier: B
     tier_reason: "Dindigul/Periyakulam lime belt; summer price spikes"
@@ -1430,6 +1503,7 @@ crops:
   pomegranate:
     display_name: "Pomegranate"
     tamil_name: "மாதுளை"
+    aliases: ["madhulai"]
     category: fruit
     tier: C
     tier_reason: "TNAU lists Dindigul, but bacterial blight wipes out plantings; specialist crop"
@@ -1455,6 +1529,7 @@ crops:
   tamarind:
     display_name: "Tamarind (grafted)"
     tamil_name: "புளி"
+    aliases: ["puli"]
     category: fruit
     tier: C
     tier_reason: "10+ years to full bearing; better as a boundary tree than a plot crop"
@@ -1480,6 +1555,7 @@ crops:
   elephant_foot_yam:
     display_name: "Elephant foot yam (senai)"
     tamil_name: "சேனைக் கிழங்கு"
+    aliases: ["senai kizhangu", "suran"]
     category: vegetable
     tier: C
     tier_reason: "Very high seed-corm cost and thin local market"

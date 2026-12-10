@@ -1,6 +1,6 @@
 """Karur farm - local Streamlit UI.  Run with `farm ui` (or `streamlit run farm/ui/app.py`).
 
-Pages: Overview, Crop catalog, Prices, Harvest window, Planting calendar, Plots.
+Pages: Overview, Crop catalog, Prices, Harvest window, Forecast, Planting calendar, Plots.
 Data helpers live in farm/ui/helpers.py (tested without Streamlit).
 """
 
@@ -186,10 +186,8 @@ def page_catalog() -> None:
     flt["soil"] = g[0].multiselect("Soil", list(SOILS))
     flt["market_channel"] = g[1].multiselect(
         "Market channel", sorted({m for s in cat["market_channel"] for m in s.split(", ")}))
-    text = g[2].text_input("Search name")
-    view = U.filter_catalog(cat, **flt)
-    if text:
-        view = view[view["crop"].str.contains(text, case=False) | view["name"].str.contains(text, case=False)]
+    text = g[2].text_input("Search (English, Tamil, transliteration or alias, e.g. senganthal, nel)")
+    view = U.search_crops(U.filter_catalog(cat, **flt), text)
     st.caption(f"{len(view)} of {len(cat)} crops. Select a row to see its full entry.")
     ev = st.dataframe(view, hide_index=True, width="stretch", on_select="rerun",
                       selection_mode="single-row", key="catalog_table")
@@ -198,7 +196,8 @@ def page_catalog() -> None:
     default = keys[rows[0]] if rows else (keys[0] if keys else None)
     if not keys:
         return
-    key = st.selectbox("Crop", keys, index=keys.index(default))
+    labels = U.crop_options(cfg)
+    key = st.selectbox("Crop", keys, index=keys.index(default), format_func=labels.get)
     crop = cfg.crops[key]
     st.subheader(f"{crop.display_name} ({crop.tamil_name}) - tier {crop.tier}")
     if crop.tier_reason:
@@ -219,19 +218,60 @@ def page_prices() -> None:
         st.error("SYNTHETIC DATA - not real mandi prices.")
     cfg, _, _ = config()
     df = data.df
-    labels = U.commodity_labels(cfg, df["commodity"].unique().tolist())
+    labels = U.crop_options(cfg)       # EVERY crop in crops.yaml, searchable by any name
     keys = list(labels)
     c = st.columns([2, 2, 1])
-    sel = c[0].multiselect("Commodity", keys, default=[k for k in ("onion",) if k in keys] or keys[:1],
-                           format_func=labels.get)
+    sel_crops = c[0].multiselect("Crop (type English, Tamil or an alias)", keys,
+                                 default=[k for k in ("small_onion",) if k in keys] or keys[:1],
+                                 format_func=labels.get)
+    monthly_all = U.load_monthly_long(PATHS)
+    views = [U.crop_price_view(cfg, df, PATHS, k, monthly_all) for k in sel_crops]
+    sel = sorted({v.commodity for v in views if v.kind == "mandi"})
     dists = sorted(df.loc[df["commodity"].isin(sel), "district"].dropna().unique())
     dsel = c[1].multiselect("District", dists, default=[d for d in ("Dindigul", "Karur") if d in dists])
-    monthly_long = U.load_monthly_long(PATHS, sel)
+    monthly_long = monthly_all[monthly_all["commodity"].isin(sel)] if not monthly_all.empty else monthly_all
     freqs = ["daily", "monthly"] + (["monthly long history (state)"] if not monthly_long.empty else [])
     freq = c[2].radio("Frequency", freqs, index=1)
-    if not sel:
-        st.info("Pick at least one commodity.")
+    if not sel_crops:
+        st.info("Pick at least one crop.")
         return
+    for v in views:                       # crops without a usable mandi series: say so, show what exists
+        if v.kind == "mandi":
+            continue
+        crop = cfg.crops[v.crop]
+        st.subheader(labels[v.crop])
+        if v.kind == "mandi_no_rows":
+            st.info(v.note)
+            if v.table is not None:
+                t = v.table.groupby("month", as_index=False)["modal_price"].median()
+                f = px.line(t, x="month", y="modal_price", title=f"{v.commodity}: state-level monthly "
+                                                                   "modal price (Rs/quintal)")
+                if crop.has_floor:
+                    f.add_hline(y=crop.floor_for(), line_dash="dash", line_color="#c62828",
+                                annotation_text="price floor")
+                f.update_layout(height=320, margin=dict(l=10, r=10, t=40, b=10))
+                st.plotly_chart(f, width="stretch")
+        elif v.kind == "manual":
+            st.info(v.note)
+            t = v.table
+            f = go.Figure()
+            f.add_trace(go.Scatter(x=t["year"], y=t["price_rs_per_kg"], mode="lines+markers",
+                                   line_shape="hv", name="Rs/kg"))
+            f.add_trace(go.Scatter(x=t["year"], y=t["price_rs_per_quintal"], mode="lines+markers",
+                                   line_shape="hv", name="Rs/quintal", yaxis="y2", line=dict(dash="dot")))
+            f.update_layout(title="Annual price (step = one value per year)", height=340,
+                            yaxis=dict(title="Rs/kg"), yaxis2=dict(title="Rs/quintal", overlaying="y",
+                                                                   side="right"),
+                            margin=dict(l=10, r=10, t=40, b=10))
+            st.plotly_chart(f, width="stretch")
+            st.dataframe(t, hide_index=True, width="stretch",
+                         column_config={"source_url": st.column_config.LinkColumn("source")})
+        else:
+            st.info(v.note)
+            st.dataframe(v.table, hide_index=True, width="stretch")
+    if not sel:
+        return
+    st.subheader("Mandi series: " + ", ".join(sel))
     if freq.startswith("monthly long"):
         s = monthly_long.rename(columns={"month": "date"})
         s["series"] = s["commodity"] + " @ " + s["state"]
@@ -240,7 +280,7 @@ def page_prices() -> None:
     else:
         s = U.price_series(df, sel, dsel or None, "monthly" if freq == "monthly" else "daily")
     if s.empty:
-        st.info("No rows for this selection.")
+        st.info("No rows for this selection (try other districts).")
         return
     series = s["series"].unique().tolist()
     fig = go.Figure()
@@ -256,6 +296,11 @@ def page_prices() -> None:
                                      legendgroup=name))
         fig.add_trace(go.Scatter(x=g["date"], y=g["modal_price"], name=name, line=dict(color=col, width=1.6),
                                  legendgroup=name))
+    for v in views:
+        crop = cfg.crops[v.crop]
+        if v.kind == "mandi" and crop.has_floor:
+            fig.add_hline(y=crop.floor_for(), line_dash="dash", line_color="#c62828",
+                          annotation_text=f"{v.crop} price floor")
     fig.update_layout(title="Modal price (Rs/quintal)" + (", band = min..max" if band else
                                                           " (band hidden for > 4 series)"),
                       height=420, margin=dict(l=10, r=10, t=40, b=10), hovermode="x unified")
@@ -303,10 +348,15 @@ def page_harvest() -> None:
     cfg, _, mk = config()
     if data.is_synthetic:
         st.error("SYNTHETIC DATA - not real mandi prices.")
-    keys = sorted(k for k, c in cfg.crops.items())
-    c = st.columns([2, 1, 1])
-    key = c[0].selectbox("Crop", keys, index=keys.index("small_onion") if "small_onion" in keys else 0,
-                         format_func=lambda k: f"{k} - {cfg.crops[k].display_name}")
+    labels = U.crop_options(cfg)
+    keys = list(labels)
+    c = st.columns([2, 1, 1, 1])
+    key = c[0].selectbox("Crop (type English, Tamil or an alias)", keys,
+                         index=keys.index("small_onion") if "small_onion" in keys else 0,
+                         format_func=labels.get)
+    method = c[3].radio("Price method", ["blend", "empirical", "forecast"], index=0,
+                        help="blend = 50/50 backtested forecast + history (only where the harvest month "
+                             "is within the tested 9-month horizon); otherwise history only")
     crop0 = cfg.crops[key]
     first = min(crop0.planting_months)
     plant = c[1].date_input("Planting date", value=date(date.today().year + 1, first, 1))
@@ -325,7 +375,9 @@ def page_harvest() -> None:
                                   step=1000.0, key=f"c_{key}")
     if crop0.multi_year:
         st.sidebar.caption(f"Establishment cost {crop0.establishment_cost:,.0f} Rs/acre (unchanged).")
-    v = U.harvest_view(data.df, cfg, mk, key, plant, irr, yield_units=y, cost=cst)
+    from farm.pipeline import load_forecast_source
+    v = U.harvest_view(data.df, cfg, mk, key, plant, irr, yield_units=y, cost=cst, method=method,
+                       forecast=load_forecast_source(PATHS, method))
     d = v.dist
     if not len(v.prices):
         st.info("No harvest-window prices for this crop/date (no mandi series at the local markets?).")
@@ -333,6 +385,11 @@ def page_harvest() -> None:
     st.caption(f"Price source **{crop0.price_source}**; harvest window {d.harvest_from} - {d.harvest_to}; "
                f"{d.n_years} historical years. Prices are modal {crop0.price_unit}; farm-gate = modal x "
                f"{crop0.farmgate_discount}.")
+    st.markdown(f"**Distribution produced by:** `{d.price_model}` (method requested: {method})"
+                + (f" · price floor {d.price_floor:,.0f} ({crop0.price_floor_source}; "
+                   f"{d.n_floored} historical years lifted)" if np.isfinite(d.price_floor) else ""))
+    if d.price_model.startswith(("blend", "forecast")):
+        st.caption("The p10/median/p90 below include the forecast; the per-year charts show history.")
     m = st.columns(4)
     m[0].metric("p10 price", f"{d.p10:,.0f}")
     m[1].metric("median price", f"{d.median:,.0f}")
@@ -362,6 +419,92 @@ def page_harvest() -> None:
     bar.update_xaxes(type="category")
     c2.plotly_chart(bar, width="stretch")
     st.dataframe(hf, hide_index=True, width="stretch")
+
+
+def page_forecast() -> None:
+    st.title("Forecast")
+    data = prices()
+    cfg, _, _ = config()
+    if data.is_synthetic:
+        st.error("SYNTHETIC DATA - backtest and forecast illustrate the method only.")
+    from farm.forecast.predict import load_forecast, load_selection
+    from farm.forecast.series import build_panel
+    fc = load_forecast(PATHS.reports)
+    sel = load_selection(PATHS.reports)
+    mp = PATHS.reports / "forecast_backtest.parquet"
+    met = pd.read_parquet(mp) if mp.exists() else pd.DataFrame()
+    if fc.empty:
+        st.warning("No forecast yet: run `farm backtest` then `farm forecast` (or a refresh).")
+        return
+    origin = pd.Timestamp(fc["origin"].max())
+    lag = int(fc["lag_months"].iat[0])
+    status = fc["crop_status"].iat[0]
+    txt = (f"STALENESS: forecast origin {origin:%Y-%m} (last month with data), today {date.today():%Y-%m-%d}: "
+           f"the data is {lag} months old. Tested horizons 1-9 months from the origin end "
+           f"{(origin + pd.DateOffset(months=9)):%Y-%m}.")
+    if "beyond" in status:
+        st.markdown(f"<div style='background:#b26a00;color:white;padding:12px 16px;border-radius:6px;"
+                    f"font-weight:600'>{txt}<br>Every month after today is {status.upper()}. "
+                    "Load recent Agmarknet CSVs (`farm ingest --from-csv`) to move the origin forward."
+                    "</div>", unsafe_allow_html=True)
+    else:
+        st.warning(txt)
+    labels = U.crop_options(cfg)
+    crops = [k for k in labels if k in set(fc["crop"])]
+    c = st.columns([2, 1])
+    crop = c[0].selectbox("Crop (mandi-priced crops)", crops, format_func=labels.get,
+                          index=crops.index("small_onion") if "small_onion" in crops else 0)
+    scopes = U.forecast_scopes(fc, crop)
+    scope = c[1].selectbox("Scope", scopes, help="local = the market basket the planner uses; "
+                                                  "district:<name>; state:TN")
+    fan = U.forecast_fan(fc, crop, scope)
+    commodity = cfg.crops[crop].commodity
+    panel, _ = build_panel(PATHS, data, [commodity])
+    hist = panel[(panel["scope"] == scope)].dropna(subset=["price"])
+    hist = hist[hist["month"] >= origin - pd.DateOffset(months=36)]
+    fig = go.Figure()
+    fig.add_trace(go.Scatter(x=hist["month"], y=hist["price"], name="history (monthly modal)",
+                             line=dict(color="#191919", width=1.8)))
+    x = [origin] + fan["target_month"].tolist()
+    p0 = float(fan["price_at_origin"].iat[0]) if len(fan) else np.nan
+    fig.add_trace(go.Scatter(x=x, y=[p0] + fan["q90"].tolist(), line=dict(width=0), showlegend=False,
+                             hoverinfo="skip"))
+    fig.add_trace(go.Scatter(x=x, y=[p0] + fan["q10"].tolist(), line=dict(width=0), fill="tonexty",
+                             fillcolor="rgba(37,125,224,0.22)", name="q10-q90"))
+    fig.add_trace(go.Scatter(x=x, y=[p0] + fan["q50"].tolist(), name="median (q50)",
+                             line=dict(color="#257de0", width=2, dash="dash"),
+                             customdata=np.array([[""]] + [[m] for m in fan["model"]]),
+                             hovertemplate="%{x|%Y-%m}: %{y:,.0f} (%{customdata[0]})"))
+    fig.add_vline(x=pd.Timestamp(date.today()).to_period("M").to_timestamp(), line_dash="dot",
+                  line_color="#c62828")
+    fig.add_annotation(x=pd.Timestamp(date.today()), y=1, yref="paper", text="today", showarrow=False,
+                       font=dict(color="#c62828"))
+    if cfg.crops[crop].has_floor:
+        fig.add_hline(y=cfg.crops[crop].floor_for(), line_dash="dash", line_color="#c62828",
+                      annotation_text="price floor")
+    fig.update_layout(title=f"{labels[crop]} @ {scope}: history and 1-9 month forecast from {origin:%Y-%m} "
+                            "(Rs/quintal)", height=440, margin=dict(l=10, r=10, t=50, b=10),
+                      hovermode="x unified")
+    st.plotly_chart(fig, width="stretch")
+    st.dataframe(fan.assign(target_month=fan["target_month"].dt.strftime("%Y-%m"))
+                 .drop(columns=["origin", "price_at_origin"]), hide_index=True, width="stretch")
+    st.subheader("Backtest for this crop")
+    st.caption("Rolling-origin backtest (docs/accuracy.md). MAPE = median-forecast error; coverage = share "
+               "of actuals inside q10-q90 (target 0.80); skill = 1 - pinball / seasonal-naive pinball "
+               "(> 0 is better). * = model chosen for that horizon (pooled over scopes).")
+    pooled = st.toggle("Pool over all scopes (the selection basis)", value=True)
+    bt = U.backtest_table(met, sel, commodity, None if pooled else scope)
+    if bt.empty:
+        st.info("No backtest rows for this crop/scope (too little history, or `farm backtest` not run).")
+    else:
+        t1, t2, t3 = st.tabs(["skill", "MAPE %", "coverage"])
+        t1.dataframe(U.backtest_pivot(bt, "skill"), hide_index=True, width="stretch")
+        t2.dataframe(U.backtest_pivot(bt, "mape_pct"), hide_index=True, width="stretch")
+        t3.dataframe(U.backtest_pivot(bt, "coverage"), hide_index=True, width="stretch")
+    ch = ((sel or {}).get("choices") or {}).get(commodity, {})
+    if ch:
+        from farm.forecast.backtest import verdict
+        st.markdown(f"**Verdict ({commodity}):** {verdict(ch)}")
 
 
 def page_calendar() -> None:
@@ -483,6 +626,7 @@ def page_plots() -> None:
 
 
 PAGES = {"Overview": page_overview, "Crop catalog": page_catalog, "Prices": page_prices,
-         "Harvest window": page_harvest, "Planting calendar": page_calendar, "Plots": page_plots}
+         "Harvest window": page_harvest, "Forecast": page_forecast, "Planting calendar": page_calendar,
+         "Plots": page_plots}
 choice = st.sidebar.radio("Page", list(PAGES))
 PAGES[choice]()

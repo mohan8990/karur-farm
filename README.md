@@ -25,6 +25,14 @@ Staggering is the main lever. Spreading plantings of the same crop over several 
 spreads harvests over several price windows, which cuts the variance of the outcome without
 needing a forecast.
 
+**Forecasting and accuracy.** `farm backtest` measures four monthly forecasting models
+(climatology, seasonal-naive, gradient-boosted quantiles, ridge) on past data and keeps a
+learned model only where it beat the simple baselines by a margin. `farm forecast` gives
+q10/q50/q90 prices 1-9 months ahead with a loud staleness label. Read
+**[docs/accuracy.md](docs/accuracy.md)** for what "accurate" can and cannot mean here. In
+short, CEDA lags ~13 months, so today every planting month is beyond the tested horizon
+until you load recent Agmarknet CSVs.
+
 ## Quickstart
 
 Requires Python 3.10+ and [uv](https://docs.astral.sh/uv/).
@@ -79,8 +87,11 @@ automatically. Delete `data/parquet/synthetic/` to be sure.
 | `farm simulate [--start 2027-06-01 --labour-cap 3 --max-share 0.4 --min-gap-days 14 --risk-aversion 0.5]` | Optimise the calendar. Writes `reports/plan.csv`, `plan_summary.json` and `calendar.png`. `--calendar my.csv` (columns `plot,crop,plant`) evaluates your own plan instead (see `config/example_calendar.csv`). |
 | `farm crops [--tier A] [--category flower] [--multi-year/--sub-annual] [--sources] [--markdown]` | Print the crop catalog. |
 | `farm simulate --include-multi-year [--max-multi-year-share 0.2]` | Let the optimiser plant multi-year crops (excluded by default). |
+| `farm backtest [--margin 0.05 --min-origins 24 --max-train-rows 60000 --max-folds N]` | Rolling-origin backtest of the forecast models + automatic, conservative model selection. Writes `reports/forecast_backtest.{parquet,md}` and `forecast_selection.json`. See [docs/accuracy.md](docs/accuracy.md). |
+| `farm forecast [--crop X] [--origin YYYY-MM]` | q10/q50/q90 price for every crop x scope (each local district, the local basket, `state:TN`) x horizon 1-9 from the origin, with the model the backtest chose and a STALENESS label. Writes `reports/forecast_latest.{parquet,md}`. |
+| `farm harvest-dist/simulate/refresh --method empirical\|forecast\|blend` | Harvest price model (default `blend` = 50/50 forecast + history). The forecast is used only where the harvest month is within the tested 1-9 months of the origin and a non-climatology model was chosen; otherwise history only (and the output says why). |
 | `farm report` | Write `reports/latest.md`. |
-| `farm refresh [--skip-ingest] [--profile quick\|full] [--full] [--yes]` | Rebuild everything in order: incremental ingest, build-db, seasonality, harvest-dist `--all`, simulate, report. Takes every `farm simulate` flag (`--start`, `--labour-cap`, `--include-multi-year`, ...). Writes `reports/refresh_status.json`. See "Refresh workflow". |
+| `farm refresh [--skip-ingest] [--skip-backtest] [--method blend] [--profile quick\|full] [--full] [--yes]` | Rebuild everything in order: incremental ingest, build-db, seasonality, backtest, forecast, harvest-dist `--all`, simulate, report. Takes every `farm simulate` flag (`--start`, `--labour-cap`, `--include-multi-year`, ...). Writes `reports/refresh_status.json`. See "Refresh workflow". |
 | `farm status [--json]` | Print `reports/refresh_status.json`: steps, timings, row counts, data source, latest data date, warnings. |
 | `farm ui [--port 8501] [--headless]` | Launch the local Streamlit UI (needs `uv sync --extra ui`). See "Local UI". |
 
@@ -93,9 +104,11 @@ automatically. Delete `data/parquet/synthetic/` to be sure.
 | 1 | ingest | CEDA, **incremental**: cached chunks are reused; every chunk that ends within `--recent-days` (default 400) of today is fetched again if its cache file is more than 20 h old; `--full` ignores the cache. `--skip-ingest` skips the step. |
 | 2 | build-db | `--include-synthetic auto\|yes\|no` as in `farm build-db` |
 | 3 | seasonality | all commodities |
-| 4 | harvest-dist | every enabled crop x planting month (`--include-multi-year` adds multi-year crops) |
-| 5 | simulate | same flags and defaults as `farm simulate` |
-| 6 | report | `reports/latest.md` |
+| 4 | backtest | rolling-origin forecast backtest + model selection (~30 s on the synthetic data; the slowest modelling step). `--skip-backtest` reuses the last `reports/forecast_selection.json` |
+| 5 | forecast | `reports/forecast_latest.*`; its STALENESS line is added to the warnings |
+| 6 | harvest-dist | every enabled crop x planting month (`--include-multi-year` adds multi-year crops), `--method` |
+| 7 | simulate | same flags and defaults as `farm simulate` (incl. `--method`) |
+| 8 | report | `reports/latest.md` (with a "Forecasting" section) |
 
 **Why 400 days and not "the latest chunk".** Chunks are calendar years. CEDA lags ~13 months,
 so on 2026-12-09 the 2026 chunk is still empty and it is the *2025* chunk that CEDA keeps
@@ -124,7 +137,9 @@ modelling step failed). Use `--skip-ingest` on an offline machine or to re-model
 
 **`reports/refresh_status.json`** holds, per step, the start/end timestamps, seconds, status
 (`ok`/`skipped`/`error`) and details (request counts, rows, plan metrics), plus the data
-source (`synthetic`/`real`/`mixed`), latest data date, row counts per source and warnings
+source (`synthetic`/`real`/`mixed`), latest data date, row counts per source, the price
+`method` and which forecast models were used (`forecast`: origin, lag, how many harvest-dist
+rows and planting options actually used the forecast), and warnings
 (synthetic data, ingest failures, capped chunks, stale data, an unmet `--min-p10`).
 `farm status` prints it.
 
@@ -145,18 +160,28 @@ the box. Pages (sidebar):
 2. **Crop catalog**: filterable table (tier, category, multi-year, price source, soil, water,
    labour, market channel). Select a row to see its YAML entry and which fields are sourced
    and which are PLACEHOLDERS.
-3. **Prices**: commodities x districts, daily or monthly (and the state-level long history if
-   it has been ingested): modal price with a min..max band, arrivals, the seasonal index and
-   a year-over-year table.
-4. **Harvest window**: crop, planting date and flood/drip. Shows the harvest-price distribution
-   with the breakeven line, p10/median/p90, and the expected margin per acre and per 0.3-acre
-   plot. Override yield and cost in the sidebar; the margins recompute immediately.
-5. **Planting calendar**: Gantt chart (plot x time, coloured by crop) with the labour load
+3. **Prices**: pick any of the 62 crops. The selector lists every crop as
+   "English / Tamil (key) · aliases", so typing `padd`, `nel`, `senganthal` or
+   `chinna vengayam` finds it. Mandi-priced crops: modal price by district, daily or monthly
+   (and the state-level long history if it has been ingested), with a min..max band,
+   arrivals, the seasonal index, a year-over-year table and the price floor where one
+   exists. A mandi crop with no rows yet shows "no rows yet - run refresh". Manual-priced
+   crops (gloriosa, sugarcane) show their annual series in Rs/kg and Rs/quintal with the
+   sources. Scenario crops show their (placeholder) scenario table.
+4. **Harvest window**: crop, planting date, flood/drip and price method. Shows the
+   harvest-price distribution with the breakeven line, p10/median/p90, **which method/model
+   produced it** (e.g. `empirical (beyond tested range: h=14 > 9)`) and the expected margin
+   per acre and per 0.3-acre plot. Override yield and cost in the sidebar; the margins
+   recompute immediately.
+5. **Forecast**: crop and scope; 3 years of history plus the q10-q90 fan for the 9 months
+   after the origin; the staleness banner; the crop's backtest table (model x horizon ->
+   skill, MAPE, coverage; `*` = chosen model) and its verdict.
+6. **Planting calendar**: Gantt chart (plot x time, coloured by crop) with the labour load
    beneath, the plot -> crop -> dates -> margin table, a form to re-run the optimiser
    (max share, labour cap, multi-year, stagger days, risk aversion, restarts), CSV downloads,
    and an upload box to score your own `--calendar` CSV. A re-run plan is not saved until you
    click *Save as current plan*.
-6. **Plots**: editable `config/plots.yaml` (id, acres, soil, water source, notes) with Save.
+7. **Plots**: editable `config/plots.yaml` (id, acres, soil, water source, notes) with Save.
    The header comment and `water_sources` are kept; comments between plot lines are not.
 
 ## Crop catalog
@@ -195,6 +220,18 @@ planting plus a recurring cost every year, and earn a harvest each year from
 | `agmarknet` | crops with a daily mandi series (CEDA mirror / Agmarknet CSV) | empirical bootstrap over historical years (as before); multi-year crops use the yearly median over `harvest_months` with a block bootstrap |
 | `manual_annual` | gloriosa (seed), sugarcane (FRP) | `data/manual/<crop>.csv` with columns `year, price_rs_per_kg, source_url, note` (**Rs per kg**, converted to Rs/quintal internally; several rows per year are averaged). Bootstrap over the years we have, times a mean-preserving log-normal jitter (`manual_price_jitter_sigma`, default 0.25) because the years are sparse. `manual_recent_years: N` keeps only the latest N years (used for the trending FRP) |
 | `scenario` | chewing tobacco, betel vine, coleus, napier fodder, coconut, elephant foot yam | a `scenarios:` table in crops.yaml: `name, probability, price, yield_multiplier`, price in `scenario_price_unit` (kg, quintal or nos). **All scenario prices are PLACEHOLDERS** |
+
+**Price floors** (`price_floor_source: manual_annual:<file>`, any crop): a per-season
+minimum applied to every price draw (mandi, manual or forecast). Paddy uses
+`data/manual/paddy_msp.csv`: the central MSP for common paddy 2015-2026 plus the Tamil Nadu
+procurement incentive where found (2026-27: 2,441 + 159 = Rs 2,600/quintal), with source
+URLs. Its mandi series stays the price model. With no mandi rows at all (a quick-profile
+ingest skips tier C daily series), paddy is priced at the floor. Sugarcane uses its FRP
+file as a floor, so the jittered FRP draws never fall below the legal minimum. Future
+seasons reuse the latest year in the file.
+
+**Aliases** (`aliases:` in crops.yaml): Tamil transliterations and trade names (e.g.
+gloriosa: senganthal, kanvali kizhangu, glory lily, flame lily) used by the UI search.
 
 **What is sourced vs placeholder.** Each crop has a `sources:` map from field to URL.
 Durations, seasons and yields mostly come from the TNAU/TN Horticulture Crop Production
@@ -311,10 +348,15 @@ farm/
   ingest/csv_import.py Agmarknet 2.0 export / CEDA CSV importer
   ingest/synth.py      synthetic generator (dev only)
   analysis/seasonality.py harvest_dist.py simulate.py report.py
+  forecast/            monthly forecasting: series.py (panel), features.py (ALL features),
+                       models.py, backtest.py (rolling origin + selection), predict.py
+                       (`farm forecast`, staleness), integrate.py (blend into harvest-dist/simulate)
   pipeline.py          `farm refresh` steps + reports/refresh_status.json
   ui/app.py            Streamlit UI (`farm ui`); ui/helpers.py = its tested data helpers
 tests/                 pytest + hand-written HTML/CSV/JSON fixtures
-data/manual/           committed annual price series for crops with no mandi data (Rs/kg)
+docs/accuracy.md       what "accurate" means, how to read the backtest, limits and levers
+data/manual/           committed annual price series for crops with no mandi data (Rs/kg) and
+                       price-floor series (paddy_msp.csv, Rs/quintal)
 data/                  (gitignored) raw/, parquet/, parquet_long/, karur.duckdb
 reports/               latest.md, PNGs, CSVs, plan, refresh_status.json (committed as sample output)
 ```
@@ -412,8 +454,11 @@ every source joins the same way. `market` holds the canonical name from `markets
 * Crops without a mandi series use `manual_annual` (sparse annual farm-gate prices +
   jitter) or `scenario` price models; multi-year crops are excluded unless
   `--include-multi-year` (see "Crop catalog").
+* Forecasts: blended in only where backtested (see [docs/accuracy.md](docs/accuracy.md));
+  with the CEDA lag that is currently nowhere, so the historical distribution (no trend)
+  still drives the plan.
 * Not modelled yet: water budget per well or pump, pests and disease, own-supply price
-  impact, price trends and forecasts, discounting of multi-year cash flows (margins are
+  impact, discounting of multi-year cash flows (margins are
   undiscounted sums; the report also shows an annual-equivalent margin).
 
 ## Roadmap

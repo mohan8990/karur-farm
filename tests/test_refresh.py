@@ -83,16 +83,19 @@ def test_refresh_skip_ingest_end_to_end_and_status_cli(tmp_path, monkeypatch):
     lines = []
     st = run_refresh(paths, opts, log=lines.append)
     assert st["ok"], st
-    assert [s["step"] for s in st["steps"]] == ["ingest", "build-db", "seasonality", "harvest-dist",
-                                                "simulate", "report"]
+    assert [s["step"] for s in st["steps"]] == ["ingest", "build-db", "seasonality", "backtest",
+                                                "forecast", "harvest-dist", "simulate", "report"]
     assert st["steps"][0]["status"] == "skipped"
     assert all(s["status"] == "ok" for s in st["steps"][1:])
     assert st["data_source"] == "synthetic" and st["latest_data_date"]
     assert st["row_counts"]["prices"] > 0 and any("SYNTHETIC" in w for w in st["warnings"])
     assert read_status(paths)["finished_at"] == st["finished_at"]
-    for f in ("plan.csv", "plan_summary.json", "harvest_dist.csv", "seasonality_index.csv", "latest.md"):
+    for f in ("plan.csv", "plan_summary.json", "harvest_dist.csv", "seasonality_index.csv", "latest.md",
+              "forecast_selection.json", "forecast_backtest.md", "forecast_latest.parquet"):
         assert (paths.reports / f).exists(), f
-    assert any("[5/6] simulate" in m for m in lines)
+    assert any("[7/8] simulate" in m for m in lines)
+    assert st["price_method"] == "blend" and st["forecast"]["origin"]
+    assert "## Forecasting" in (paths.reports / "latest.md").read_text()
 
     from farm.cli import app
     monkeypatch.setenv("KARUR_FARM_ROOT", str(tmp_path))

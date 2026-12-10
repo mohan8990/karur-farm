@@ -86,9 +86,11 @@ def build_report(
                + f"{cfg.harvest_window_pad_days}" + """ days)
   in each historical year. Distribution statistics are across years, so with ~10 years
   p10/p90 are coarse.
-- History is treated as a sample of possible futures: no trend, no forecast, no
-  leading indicators yet. Cobweb effects (everyone plants after a high-price year) are
-  not modelled beyond what the history contains.
+- History is treated as a sample of possible futures (no trend). A backtested monthly
+  forecast is blended in (`--method blend`, the default) ONLY where the harvest month is
+  within 9 months of the last month with data and a forecast model beat the baselines;
+  with CEDA's ~13-month lag that is usually nowhere - see "Forecasting" below. No leading
+  indicators yet. Cobweb effects are not modelled beyond what the history contains.
 - Yield risk: independent lognormal noise per planting (CV from `farm simulate --yield-cv`).
   No pest/disease/rain-failure tail events, no water-budget constraint (well yield is
   not modelled), no price impact of our own supply.
@@ -161,14 +163,25 @@ def build_report(
     else:
         out.append("_No plan found - run `farm simulate` first._\n")
 
+    # ---------------- forecasting
+    out.extend(forecast_section(paths))
+
     # ---------------- harvest distributions
     out.append("## Price at harvest, by crop and planting month\n")
     out.append("Median modal price (Rs/quintal) in the harvest window across historical years, "
                "with the breakeven modal price implied by placeholder costs & yields. "
                "`exp margin/acre` = yield x median harvest price x farmgate discount - cost (placeholder yields & costs).\n")
-    include_my = bool(plan_json and plan_json.exists()
-                      and json.loads(plan_json.read_text())["params"].get("include_multi_year"))
-    hd = harvest_dist.table_all(df, cfg, loc, include_multi_year=include_my)
+    prm_all = (json.loads(plan_json.read_text())["params"] if plan_json and plan_json.exists() else {})
+    include_my = bool(prm_all.get("include_multi_year"))
+    method = prm_all.get("price_method", "empirical")
+    from farm.pipeline import load_forecast_source
+    start = None
+    if prm_all.get("start"):
+        start = datetime.fromisoformat(str(prm_all["start"])[:10]).date()
+    hd = harvest_dist.table_all(df, cfg, loc, include_multi_year=include_my, method=method,
+                                forecast=load_forecast_source(paths, method), start=start)
+    out.append(f"Price method **{method}**; the `price model` column says what actually produced "
+               "each row (and why the forecast was not used).\n")
     if not hd.empty:
         crops = cfg.crops
         irr = cfg.irrigation
@@ -192,7 +205,12 @@ def build_report(
                 "p75": g["p75"], "p90": g["p90"],
                 "% yrs < breakeven": (g["frac_below_breakeven"] * 100).round(0).astype("Int64"),
                 "exp margin/acre": g["exp_margin_per_acre"],
+                "price model": g["price_model"],
             })
+            if np.isfinite(g["price_floor"]).any():
+                out.append(f"Price floor {rs(float(g['price_floor'].max()))}/{unit} "
+                           f"(`{c.price_floor_source}`); historical years lifted to it: "
+                           f"{int(g['n_floored'].max())}.\n")
             out.append(md_table(t))
     else:
         out.append("_No harvest-window data for the enabled crops in the local markets._\n")
@@ -240,3 +258,48 @@ def build_report(
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text("\n".join(out), encoding="utf-8")
     return path
+
+
+def forecast_section(paths: Paths) -> list[str]:
+    """'## Forecasting' from reports/forecast_selection.json + forecast_latest.parquet."""
+    from farm.forecast.backtest import verdict
+    from farm.forecast.predict import load_forecast, load_selection
+    out = ["## Forecasting\n"]
+    sel = load_selection(paths.reports)
+    fc = load_forecast(paths.reports)
+    plan_js = paths.reports / "plan_summary.json"
+    fu = {}
+    if plan_js.exists():
+        fu = json.loads(plan_js.read_text()).get("metrics", {}).get("forecast_usage", {})
+    if not fc.empty:
+        o = pd.Timestamp(fc["origin"].max())
+        lag = int(fc["lag_months"].iat[0])
+        out.append(f"> **STALENESS: forecast origin {o:%Y-%m}, {lag} months before today.** "
+                   f"Status: **{fc['crop_status'].iat[0]}**. Horizons 1-9 are counted from the origin, "
+                   "so with the CEDA lag the tested horizons mostly cover months that have already "
+                   "happened but are not yet published.\n")
+    else:
+        out.append("_No forecast yet (`farm forecast`)._\n")
+    if fu:
+        out.append(f"Planner price method: **{fu.get('method')}**; mandi-priced planting options that "
+                   f"used the forecast: **{fu.get('options_using_forecast', 0)} of "
+                   f"{fu.get('options_checked', 0)}** (the rest fell back to the empirical "
+                   "distribution: harvest beyond the 9-month tested range or climatology selected).\n")
+    if sel:
+        n_f = len(sel.get("folds") or [])
+        synth = " on **SYNTHETIC** data" if sel.get("synthetic_data") else ""
+        out.append(f"Backtest{synth}: {n_f} rolling-origin folds; selection rule: a learned model must "
+                   f"beat seasonal-naive's pinball loss by >= {sel['rules']['margin']:.0%} over >= "
+                   f"{sel['rules']['min_origins']} origins. Full tables: `reports/forecast_backtest.md`; "
+                   "how to read them: `docs/accuracy.md`.\n")
+        rows = []
+        for c, ch in sorted(sel.get("choices", {}).items()):
+            rows.append({"commodity": c, **{f"h{h}": v["model"].replace("_quantile", "").replace("seasonal_naive", "s-naive")
+                                            for h, v in sorted(ch.items(), key=lambda kv: int(kv[0]))},
+                         "verdict": verdict(ch)})
+        out.append("\n<details><summary>Chosen model per commodity and horizon (months)</summary>\n\n")
+        out.append(md_table(pd.DataFrame(rows)))
+        out.append("\n</details>\n")
+    else:
+        out.append("_No backtest yet (`farm backtest`); forecasts default to climatology._\n")
+    return out

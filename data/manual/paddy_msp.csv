@@ -1,0 +1,24 @@
+# Paddy (common grade): Government of India Minimum Support Price (MSP) plus the Tamil Nadu
+# state procurement incentive, Rs per QUINTAL. Used as a PRICE FLOOR for the `paddy` crop
+# (crops.yaml: price_floor_source: manual_annual:paddy_msp.csv), not as the price itself:
+# the mandi series is the price model and MSP + incentive is what a farmer can get by
+# selling to a TNCSC Direct Purchase Centre (DPC).
+#
+# year = first year of the Kharif Marketing Season (KMS, Oct-Sep; Tamil Nadu has opened
+# procurement on 1 September since 2024). bonus_rs_per_quintal = Tamil Nadu incentive on
+# common paddy; blank = not found (treated as 0, so the floor is conservative for those years).
+# 2022 incentive (75) is INFERRED from the 2023-24 report that the incentive rose by Rs 7 to 82.
+# The floor only matters for future harvests, which use the latest year in this file.
+year,price_rs_per_quintal,bonus_rs_per_quintal,source_url,bonus_source_url,note
+2015,1410,,https://desagri.gov.in/wp-content/uploads/2026/05/RTI-reply-of-Sandeep-Rathore.pdf,,"MSP common KMS 2015-16 (DES table 1995-96..2025-26)"
+2016,1470,,https://desagri.gov.in/wp-content/uploads/2026/05/RTI-reply-of-Sandeep-Rathore.pdf,,"MSP common KMS 2016-17"
+2017,1550,,https://desagri.gov.in/wp-content/uploads/2026/05/RTI-reply-of-Sandeep-Rathore.pdf,,"MSP common KMS 2017-18"
+2018,1750,,https://desagri.gov.in/wp-content/uploads/2026/05/RTI-reply-of-Sandeep-Rathore.pdf,,"MSP common KMS 2018-19"
+2019,1815,,https://desagri.gov.in/wp-content/uploads/2026/05/RTI-reply-of-Sandeep-Rathore.pdf,,"MSP common KMS 2019-20"
+2020,1868,,https://desagri.gov.in/wp-content/uploads/2026/05/RTI-reply-of-Sandeep-Rathore.pdf,,"MSP common KMS 2020-21"
+2021,1940,,https://desagri.gov.in/wp-content/uploads/2025/12/MSP-Statement_English_As-on-12.12.2025.pdf,,"MSP common KMS 2021-22; TN incentive not found"
+2022,2040,75,https://desagri.gov.in/wp-content/uploads/2025/12/MSP-Statement_English_As-on-12.12.2025.pdf,https://www.dtnext.in/amp/story/news/tamilnadu/ryots-demand-dmk-govt-to-fix-paddy-price-at-rs-2500-per-quintal-732938,"MSP common KMS 2022-23; TN incentive INFERRED (82 in 2023-24 was a Rs 7 rise)"
+2023,2183,82,https://desagri.gov.in/wp-content/uploads/2025/12/MSP-Statement_English_As-on-12.12.2025.pdf,https://agritech.tnau.ac.in/govt_schemes_services/TN%20agri_budget_speech_e_2024_25.pdf,"MSP common KMS 2023-24; TN incentive Rs 82 (other varieties) per TN agri budget 2024-25"
+2024,2300,105,https://desagri.gov.in/wp-content/uploads/2025/12/MSP-Statement_English_As-on-12.12.2025.pdf,https://thehansindia.com/tamilnadu/tn-civil-supplies-corporation-to-procure-a-grade-paddy-at-rs-2450-per-quintal-msp-904000,"MSP common KMS 2024-25; TNCSC common paddy Rs 2,405 = 2,300 + 105"
+2025,2369,131,https://tncsc.tn.gov.in/en/PROCUREMENT.html,https://tncsc.tn.gov.in/en/PROCUREMENT.html,"KMS 2025-26: MSP 2,369 + TN incentive 131 = Rs 2,500 (TNCSC procurement page)"
+2026,2441,159,https://www.narendramodi.in/cabinet-approves-minimum-support-prices-msp-for-kharif-crops-for-marketing-season-2026-27,https://thefederal.com/category/states/south/tamil-nadu/tamil-nadu-paddy-procurement-sugarcane-253079,"KMS 2026-27: CCEA 13 May 2026 MSP 2,441; TN incentive 159 announced 10 Aug 2026 (total Rs 2,600); confirm on PIB/TNCSC"

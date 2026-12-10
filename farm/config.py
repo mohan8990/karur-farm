@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 from dataclasses import dataclass, field
+from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -150,6 +151,14 @@ class Crop:
     notes: str = ""
     sources: dict[str, str] = field(default_factory=dict)
     supplementary_series: list[str] = field(default_factory=list)
+    #: alternate names / spellings (Tamil transliterations, trade names) for UI search
+    aliases: list[str] = field(default_factory=list)
+    #: ``manual_annual:<file>`` (data/manual/<file>) -> a per-season price FLOOR (Rs/quintal),
+    #: e.g. paddy MSP + Tamil Nadu incentive, sugarcane FRP. "" = no floor.
+    price_floor_source: str = ""
+    price_floor: dict[int, float] = field(default_factory=dict)   # season year -> Rs/quintal
+    #: first month of the marketing season the floor's ``year`` refers to (KMS: Oct; TN paddy: Sep)
+    price_floor_season_start_month: int = 10
 
     def __post_init__(self) -> None:
         if self.perennial:
@@ -224,6 +233,40 @@ class Crop:
             return float("nan")
         return self.life_cost() / (units * self.farmgate_discount)
 
+    # ---------------- price floor (MSP / FRP)
+    @property
+    def has_floor(self) -> bool:
+        return bool(self.price_floor)
+
+    def floor_for(self, when: "date | None" = None) -> float:
+        """Price floor (Rs per price unit) for a harvest on ``when``: the value of the
+        marketing season containing that date, or the latest season in the file if the
+        date is later (or None). NaN if the crop has no floor. Future seasons reuse the
+        latest known value, which is conservative while MSP/FRP keep rising."""
+        if not self.price_floor:
+            return float("nan")
+        years = sorted(self.price_floor)
+        if when is None:
+            return float(self.price_floor[years[-1]])
+        season = when.year if when.month >= self.price_floor_season_start_month else when.year - 1
+        ok = [y for y in years if y <= season]
+        return float(self.price_floor[ok[-1] if ok else years[0]])
+
+    def apply_floor(self, prices, when: "date | None" = None):
+        """``max(price, floor)`` elementwise (unchanged when there is no floor)."""
+        import numpy as _np
+        f = self.floor_for(when)
+        if not _np.isfinite(f):
+            return prices
+        return _np.maximum(_np.asarray(prices, dtype=float), f)
+
+    def search_label(self) -> str:
+        """'<English> / <Tamil> (<key>)' plus aliases: one string, so a substring search
+        on it matches any of the names."""
+        lab = f"{self.display_name} / {self.tamil_name} ({self.key})" if self.tamil_name \
+            else f"{self.display_name} ({self.key})"
+        return lab + (f" · {', '.join(self.aliases)}" if self.aliases else "")
+
     @property
     def occupancy_days(self) -> int:
         return int(round(self.crop_life_years * 365)) if self.multi_year else self.duration_days
@@ -279,6 +322,41 @@ def load_manual_prices(path: Path) -> pd.DataFrame:
     if (df["price_rs_per_kg"] <= 0).any():
         raise CropConfigError(f"{path}: non-positive price")
     return df
+
+
+def load_floor_series(path: Path) -> dict[int, float]:
+    """A price-floor CSV -> {season year: Rs per quintal}.
+
+    Accepts ``price_rs_per_quintal`` or ``price_rs_per_kg`` (x100), plus an optional
+    ``bonus_rs_per_quintal`` (state incentive, blank = 0) that is added. Several rows per
+    year are averaged. ``#`` lines are comments."""
+    df = pd.read_csv(path, comment="#")
+    if "year" not in df.columns:
+        raise CropConfigError(f"{path}: needs a 'year' column")
+    if "price_rs_per_quintal" in df.columns:
+        price = pd.to_numeric(df["price_rs_per_quintal"], errors="coerce")
+    elif "price_rs_per_kg" in df.columns:
+        price = pd.to_numeric(df["price_rs_per_kg"], errors="coerce") * 100.0
+    else:
+        raise CropConfigError(f"{path}: needs price_rs_per_quintal or price_rs_per_kg")
+    if "bonus_rs_per_quintal" in df.columns:
+        price = price + pd.to_numeric(df["bonus_rs_per_quintal"], errors="coerce").fillna(0.0)
+    out = pd.DataFrame({"year": pd.to_numeric(df["year"], errors="coerce"), "p": price}).dropna()
+    if out.empty or (out["p"] <= 0).any():
+        raise CropConfigError(f"{path}: empty or non-positive floor prices")
+    return {int(y): float(v) for y, v in out.groupby("year")["p"].mean().items()}
+
+
+def _parse_floor(name: str, spec: str, manual_dir: Path | None) -> dict[int, float]:
+    kind, _, fname = str(spec).partition(":")
+    if kind != "manual_annual" or not fname:
+        raise CropConfigError(f"crop {name!r}: price_floor_source must be 'manual_annual:<file>' (got {spec!r})")
+    if manual_dir is None:
+        return {}
+    path = manual_dir / fname
+    if not path.exists():
+        raise CropConfigError(f"crop {name!r}: price floor file {path} is missing")
+    return load_floor_series(path)
 
 
 def _parse_crop(key: str, c: dict, disc: float, manual_dir: Path | None, jitter: float) -> Crop:
@@ -409,6 +487,11 @@ def _parse_crop(key: str, c: dict, disc: float, manual_dir: Path | None, jitter:
         notes=str(c.get("notes", "")).strip(),
         sources=dict(c.get("sources") or {}),
         supplementary_series=list(c.get("supplementary_series") or []),
+        aliases=[str(a) for a in (c.get("aliases") or [])],
+        price_floor_source=str(c.get("price_floor_source") or ""),
+        price_floor=(_parse_floor(name, c["price_floor_source"], manual_dir)
+                     if c.get("price_floor_source") else {}),
+        price_floor_season_start_month=int(c.get("price_floor_season_start_month", 10)),
     )
 
 
