@@ -1,7 +1,7 @@
 {
-  "started_at": "2026-12-10T10:08:25",
-  "finished_at": "2026-12-10T10:09:43",
-  "seconds": 77.79,
+  "started_at": "2026-12-10T10:58:34",
+  "finished_at": "2026-12-10T11:00:11",
+  "seconds": 97.41,
   "ok": true,
   "options": {
     "skip_ingest": true,
@@ -9,7 +9,11 @@
     "full_refetch": false,
     "ingest_start": "2015-01-01",
     "ingest_end": null,
-    "sleep_s": 0.75,
+    "rate": null,
+    "workers": 4,
+    "sleep_s": null,
+    "weather": true,
+    "show_progress": true,
     "recent_days": 400,
     "include_synthetic": "auto",
     "skip_backtest": false,
@@ -36,14 +40,14 @@
       "step": "ingest",
       "status": "skipped",
       "reason": "--skip-ingest",
-      "started_at": "2026-12-10T10:08:25",
-      "finished_at": "2026-12-10T10:08:25",
+      "started_at": "2026-12-10T10:58:34",
+      "finished_at": "2026-12-10T10:58:34",
       "seconds": 0.0
     },
     {
       "step": "build-db",
       "status": "ok",
-      "started_at": "2026-12-10T10:08:25",
+      "started_at": "2026-12-10T10:58:34",
       "details": {
         "rows": 584174,
         "from": "2016-01-01",
@@ -55,13 +59,13 @@
         "ceda_aggregates_replaced": 0,
         "monthly_files": 0
       },
-      "finished_at": "2026-12-10T10:08:34",
-      "seconds": 8.7
+      "finished_at": "2026-12-10T10:58:35",
+      "seconds": 1.9
     },
     {
       "step": "seasonality",
       "status": "ok",
-      "started_at": "2026-12-10T10:08:34",
+      "started_at": "2026-12-10T10:58:36",
       "details": {
         "index_rows": 2544,
         "series": 212,
@@ -71,42 +75,51 @@
           "/mnt/user-data/outputs/karur-farm/reports/seasonality.png"
         ]
       },
-      "finished_at": "2026-12-10T10:08:39",
-      "seconds": 5.11
+      "finished_at": "2026-12-10T10:58:40",
+      "seconds": 4.36
     },
     {
       "step": "backtest",
       "status": "ok",
-      "started_at": "2026-12-10T10:08:39",
+      "started_at": "2026-12-10T10:58:40",
       "details": {
         "series": 285,
         "folds": 5,
-        "backtest_seconds": 26.9,
+        "backtest_seconds": 52.3,
         "rows_scored": 564300,
         "winner_by_horizon": {
           "1": "ridge",
           "2": "gbm_quantile",
           "3": "gbm_quantile",
-          "4": "ridge",
-          "5": "ridge",
-          "6": "gbm_quantile",
+          "4": "gbm_quantile",
+          "5": "gbm_quantile",
+          "6": "ridge",
           "7": "gbm_quantile",
-          "8": "ridge",
-          "9": "ridge"
+          "8": "gbm_quantile",
+          "9": "gbm_quantile"
         },
+        "use_weather": true,
+        "weather_source": "synthetic",
+        "weather_coverage": 1.0,
+        "weather_headline": [
+          "All commodities pooled: weather features changed GBM pinball by +0.0% at h1, +0.3% at h2, +0.2% at h3, +0.2% at h4, +0.6% at h5, +0.4% at h6, +0.3% at h7, +0.3% at h8, +0.5% at h9.",
+          "commercial (1 commodities): best at h1 (-4.6%); range -4.6% .. -1.2% over h1-h9.",
+          "field (4 commodities): best at h3 (+0.0%); range +0.0% .. +2.1% over h1-h9."
+        ],
         "files": [
           "/mnt/user-data/outputs/karur-farm/reports/forecast_backtest.parquet",
           "/mnt/user-data/outputs/karur-farm/reports/forecast_selection.json",
-          "/mnt/user-data/outputs/karur-farm/reports/forecast_backtest.md"
+          "/mnt/user-data/outputs/karur-farm/reports/forecast_backtest.md",
+          "/mnt/user-data/outputs/karur-farm/reports/forecast_weather_comparison.parquet"
         ]
       },
-      "finished_at": "2026-12-10T10:09:09",
-      "seconds": 29.23
+      "finished_at": "2026-12-10T10:59:35",
+      "seconds": 55.08
     },
     {
       "step": "forecast",
       "status": "ok",
-      "started_at": "2026-12-10T10:09:09",
+      "started_at": "2026-12-10T10:59:35",
       "details": {
         "origin": "2025-12",
         "lag_months": 12,
@@ -115,23 +128,23 @@
         "rows": 5220,
         "crop_status": "beyond tested range \u2014 climatology only",
         "models_used": {
-          "ridge": 1364,
-          "gbm_quantile": 1179,
-          "climatology": 37,
-          "seasonal_naive": 30
+          "gbm_quantile": 1332,
+          "ridge": 1161,
+          "seasonal_naive": 85,
+          "climatology": 32
         },
         "files": [
           "/mnt/user-data/outputs/karur-farm/reports/forecast_latest.parquet",
           "/mnt/user-data/outputs/karur-farm/reports/forecast_latest.md"
         ]
       },
-      "finished_at": "2026-12-10T10:09:22",
-      "seconds": 13.56
+      "finished_at": "2026-12-10T10:59:50",
+      "seconds": 15.06
     },
     {
       "step": "harvest-dist",
       "status": "ok",
-      "started_at": "2026-12-10T10:09:22",
+      "started_at": "2026-12-10T10:59:50",
       "details": {
         "rows": 246,
         "crops": 43,
@@ -142,35 +155,35 @@
           "/mnt/user-data/outputs/karur-farm/reports/harvest_dist.csv"
         ]
       },
-      "finished_at": "2026-12-10T10:09:29",
-      "seconds": 6.64
+      "finished_at": "2026-12-10T10:59:57",
+      "seconds": 6.6
     },
     {
       "step": "simulate",
       "status": "ok",
-      "started_at": "2026-12-10T10:09:29",
+      "started_at": "2026-12-10T10:59:57",
       "details": {
-        "plantings": 83,
+        "plantings": 82,
         "metrics": {
-          "expected_margin": 5244442.264935009,
-          "p10_margin": 4564343.880815245,
-          "p50_margin": 5314848.378664854,
-          "p90_margin": 5921406.1724962285,
+          "expected_margin": 5303261.024203611,
+          "p10_margin": 4566867.689041966,
+          "p50_margin": 5318621.307857833,
+          "p90_margin": 5938120.770008385,
           "prob_loss": 0.0,
-          "max_drawdown_mean": 391329.13861659355,
-          "max_drawdown_p90": 400113.5583125424,
-          "peak_working_capital_mean": 391329.13861659355,
-          "n_plantings": 83,
-          "planted_acres": 24.900000000000038,
+          "max_drawdown_mean": 435000.0,
+          "max_drawdown_p90": 435000.0,
+          "peak_working_capital_mean": 435000.0,
+          "n_plantings": 82,
+          "planted_acres": 24.600000000000037,
           "multi_year_plantings": 0,
           "multi_year_acres": 0.0,
-          "expected_margin_sub_annual": 5244442.264935009,
+          "expected_margin_sub_annual": 5303261.024203611,
           "expected_margin_multi_year_life": 0.0,
-          "expected_margin_annual_equivalent": 5244442.264935009,
+          "expected_margin_annual_equivalent": 5303261.024203611,
           "restarts": 30,
           "restart_expected_range": [
-            4378030.88018505,
-            5244442.264935009
+            4105347.5291444403,
+            5303261.024203611
           ],
           "meets_min_p10": true,
           "crops_considered": 43,
@@ -183,20 +196,20 @@
           "/mnt/user-data/outputs/karur-farm/reports/calendar.png"
         ]
       },
-      "finished_at": "2026-12-10T10:09:31",
-      "seconds": 2.75
+      "finished_at": "2026-12-10T11:00:00",
+      "seconds": 2.82
     },
     {
       "step": "report",
       "status": "ok",
-      "started_at": "2026-12-10T10:09:31",
+      "started_at": "2026-12-10T11:00:00",
       "details": {
         "files": [
           "/mnt/user-data/outputs/karur-farm/reports/latest.md"
         ]
       },
-      "finished_at": "2026-12-10T10:09:43",
-      "seconds": 11.14
+      "finished_at": "2026-12-10T11:00:11",
+      "seconds": 11.05
     }
   ],
   "warnings": [
@@ -209,10 +222,10 @@
     "lag_months": 12,
     "crop_status": "beyond tested range \u2014 climatology only",
     "models_used_from_origin": {
-      "ridge": 1364,
-      "gbm_quantile": 1179,
-      "climatology": 37,
-      "seasonal_naive": 30
+      "gbm_quantile": 1332,
+      "ridge": 1161,
+      "seasonal_naive": 85,
+      "climatology": 32
     },
     "harvest_dist_rows_using_forecast": 0,
     "simulate_options_using_forecast": 0,
@@ -341,7 +354,7 @@
     "earliest_date": "2016-01-01",
     "latest_date": "2025-12-31",
     "latest_monthly": null,
-    "built_at": "2026-12-10T10:08:34"
+    "built_at": "2026-12-10T10:58:35"
   },
   "data_source": "synthetic",
   "latest_data_date": "2025-12-31",

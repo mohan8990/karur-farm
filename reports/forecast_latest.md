@@ -4,727 +4,727 @@
 
 > **STALENESS: forecast origin 2025-12 (last month with data); today 2026-12-10; the data is 12 months old. Horizons 1-9 from the origin end in 2026-09. Every month after today is more than 9 months past the origin: BEYOND TESTED RANGE — CLIMATOLOGY ONLY. Load recent Agmarknet CSVs (`farm ingest --from-csv`) to bring the origin forward.**
 
-Generated 2026-12-10 10:09. Models fitted: climatology, seasonal_naive, gbm_quantile, ridge. Model per commodity x horizon comes from `reports/forecast_selection.json` (backtest). Prices are modal Rs/quintal; quantiles q10/q50/q90; floors (MSP/FRP) applied where configured. Scope `local` = the market basket the planner uses.
+Generated 2026-12-10 10:59. Models fitted: climatology, seasonal_naive, gbm_quantile, ridge. Model per commodity x horizon comes from `reports/forecast_selection.json` (backtest). Prices are modal Rs/quintal; quantiles q10/q50/q90; floors (MSP/FRP) applied where configured. Scope `local` = the market basket the planner uses.
 
 ### acid_lime (beyond tested range — climatology only)
 
 | horizon | target_month | model | q10 | q50 | q90 | label |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | 2026-01 | ridge | 7,386 | 8,704 | 10,159 | target month already past (not yet in the data) |
-| 2 | 2026-02 | ridge | 8,738 | 10,090 | 12,678 | target month already past (not yet in the data) |
-| 3 | 2026-03 | gbm_quantile | 9,862 | 13,170 | 14,638 | target month already past (not yet in the data) |
-| 4 | 2026-04 | gbm_quantile | 9,854 | 13,613 | 15,264 | target month already past (not yet in the data) |
-| 5 | 2026-05 | gbm_quantile | 9,813 | 13,170 | 14,607 | target month already past (not yet in the data) |
-| 6 | 2026-06 | gbm_quantile | 9,157 | 10,454 | 11,900 | target month already past (not yet in the data) |
-| 7 | 2026-07 | gbm_quantile | 6,360 | 7,390 | 9,310 | target month already past (not yet in the data) |
-| 8 | 2026-08 | ridge | 4,558 | 5,407 | 6,674 | target month already past (not yet in the data) |
-| 9 | 2026-09 | ridge | 3,955 | 4,734 | 5,639 | target month already past (not yet in the data) |
+| 1 | 2026-01 | ridge | 7,471 | 8,873 | 10,349 | target month already past (not yet in the data) |
+| 2 | 2026-02 | ridge | 8,796 | 10,273 | 12,733 | target month already past (not yet in the data) |
+| 3 | 2026-03 | gbm_quantile | 9,682 | 13,394 | 16,053 | target month already past (not yet in the data) |
+| 4 | 2026-04 | ridge | 10,605 | 12,625 | 16,108 | target month already past (not yet in the data) |
+| 5 | 2026-05 | ridge | 10,530 | 12,855 | 16,138 | target month already past (not yet in the data) |
+| 6 | 2026-06 | gbm_quantile | 9,025 | 11,020 | 12,702 | target month already past (not yet in the data) |
+| 7 | 2026-07 | gbm_quantile | 6,825 | 7,804 | 9,921 | target month already past (not yet in the data) |
+| 8 | 2026-08 | ridge | 4,561 | 5,462 | 6,798 | target month already past (not yet in the data) |
+| 9 | 2026-09 | ridge | 3,984 | 4,784 | 5,894 | target month already past (not yet in the data) |
 
 ### amaranthus (beyond tested range — climatology only)
 
 | horizon | target_month | model | q10 | q50 | q90 | label |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | 2026-01 | gbm_quantile | 2,046 | 2,270 | 2,786 | target month already past (not yet in the data) |
-| 2 | 2026-02 | ridge | 2,147 | 2,550 | 3,186 | target month already past (not yet in the data) |
-| 3 | 2026-03 | ridge | 2,561 | 3,089 | 3,872 | target month already past (not yet in the data) |
-| 4 | 2026-04 | ridge | 2,831 | 3,408 | 4,323 | target month already past (not yet in the data) |
-| 5 | 2026-05 | ridge | 3,113 | 3,913 | 4,844 | target month already past (not yet in the data) |
-| 6 | 2026-06 | ridge | 3,516 | 4,336 | 5,338 | target month already past (not yet in the data) |
-| 7 | 2026-07 | ridge | 3,657 | 4,552 | 5,536 | target month already past (not yet in the data) |
-| 8 | 2026-08 | ridge | 3,143 | 3,937 | 4,713 | target month already past (not yet in the data) |
-| 9 | 2026-09 | ridge | 2,730 | 3,325 | 4,144 | target month already past (not yet in the data) |
+| 1 | 2026-01 | ridge | 1,934 | 2,280 | 2,724 | target month already past (not yet in the data) |
+| 2 | 2026-02 | ridge | 2,167 | 2,603 | 3,288 | target month already past (not yet in the data) |
+| 3 | 2026-03 | ridge | 2,584 | 3,202 | 4,044 | target month already past (not yet in the data) |
+| 4 | 2026-04 | ridge | 2,718 | 3,420 | 4,395 | target month already past (not yet in the data) |
+| 5 | 2026-05 | ridge | 2,934 | 3,772 | 4,850 | target month already past (not yet in the data) |
+| 6 | 2026-06 | ridge | 3,139 | 4,105 | 5,253 | target month already past (not yet in the data) |
+| 7 | 2026-07 | gbm_quantile | 3,595 | 4,255 | 5,194 | target month already past (not yet in the data) |
+| 8 | 2026-08 | gbm_quantile | 3,330 | 4,030 | 4,422 | target month already past (not yet in the data) |
+| 9 | 2026-09 | gbm_quantile | 2,941 | 3,487 | 4,035 | target month already past (not yet in the data) |
 
 ### aonla (beyond tested range — climatology only)
 
 | horizon | target_month | model | q10 | q50 | q90 | label |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | 2026-01 | gbm_quantile | 3,524 | 3,997 | 4,244 | target month already past (not yet in the data) |
-| 2 | 2026-02 | gbm_quantile | 3,194 | 3,722 | 3,979 | target month already past (not yet in the data) |
-| 3 | 2026-03 | ridge | 3,108 | 3,539 | 3,874 | target month already past (not yet in the data) |
-| 4 | 2026-04 | ridge | 3,262 | 3,710 | 4,003 | target month already past (not yet in the data) |
-| 5 | 2026-05 | ridge | 3,607 | 4,037 | 4,373 | target month already past (not yet in the data) |
-| 6 | 2026-06 | ridge | 3,941 | 4,405 | 4,772 | target month already past (not yet in the data) |
-| 7 | 2026-07 | ridge | 4,268 | 4,801 | 5,299 | target month already past (not yet in the data) |
-| 8 | 2026-08 | ridge | 4,690 | 5,333 | 5,824 | target month already past (not yet in the data) |
-| 9 | 2026-09 | ridge | 4,853 | 5,550 | 5,995 | target month already past (not yet in the data) |
+| 1 | 2026-01 | ridge | 3,535 | 3,825 | 4,112 | target month already past (not yet in the data) |
+| 2 | 2026-02 | gbm_quantile | 3,236 | 3,764 | 4,073 | target month already past (not yet in the data) |
+| 3 | 2026-03 | ridge | 3,132 | 3,545 | 3,841 | target month already past (not yet in the data) |
+| 4 | 2026-04 | ridge | 3,258 | 3,698 | 4,035 | target month already past (not yet in the data) |
+| 5 | 2026-05 | gbm_quantile | 3,785 | 4,106 | 4,380 | target month already past (not yet in the data) |
+| 6 | 2026-06 | gbm_quantile | 4,040 | 4,483 | 4,818 | target month already past (not yet in the data) |
+| 7 | 2026-07 | gbm_quantile | 4,431 | 4,859 | 5,298 | target month already past (not yet in the data) |
+| 8 | 2026-08 | ridge | 4,644 | 5,254 | 5,768 | target month already past (not yet in the data) |
+| 9 | 2026-09 | gbm_quantile | 4,823 | 5,317 | 6,147 | target month already past (not yet in the data) |
 
 ### ash_gourd (beyond tested range — climatology only)
 
 | horizon | target_month | model | q10 | q50 | q90 | label |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | 2026-01 | gbm_quantile | 1,230 | 1,445 | 1,674 | target month already past (not yet in the data) |
-| 2 | 2026-02 | gbm_quantile | 1,211 | 1,424 | 1,671 | target month already past (not yet in the data) |
-| 3 | 2026-03 | gbm_quantile | 1,244 | 1,497 | 1,797 | target month already past (not yet in the data) |
-| 4 | 2026-04 | gbm_quantile | 1,373 | 1,586 | 1,959 | target month already past (not yet in the data) |
-| 5 | 2026-05 | ridge | 1,476 | 1,781 | 2,162 | target month already past (not yet in the data) |
-| 6 | 2026-06 | ridge | 1,593 | 1,972 | 2,409 | target month already past (not yet in the data) |
-| 7 | 2026-07 | ridge | 1,749 | 2,181 | 2,609 | target month already past (not yet in the data) |
-| 8 | 2026-08 | ridge | 1,742 | 2,135 | 2,558 | target month already past (not yet in the data) |
-| 9 | 2026-09 | ridge | 1,896 | 2,312 | 2,726 | target month already past (not yet in the data) |
+| 1 | 2026-01 | ridge | 1,248 | 1,424 | 1,656 | target month already past (not yet in the data) |
+| 2 | 2026-02 | gbm_quantile | 1,229 | 1,440 | 1,756 | target month already past (not yet in the data) |
+| 3 | 2026-03 | gbm_quantile | 1,352 | 1,562 | 1,896 | target month already past (not yet in the data) |
+| 4 | 2026-04 | gbm_quantile | 1,408 | 1,663 | 1,979 | target month already past (not yet in the data) |
+| 5 | 2026-05 | ridge | 1,423 | 1,734 | 2,175 | target month already past (not yet in the data) |
+| 6 | 2026-06 | ridge | 1,523 | 1,873 | 2,310 | target month already past (not yet in the data) |
+| 7 | 2026-07 | ridge | 1,672 | 2,109 | 2,527 | target month already past (not yet in the data) |
+| 8 | 2026-08 | ridge | 1,650 | 2,034 | 2,466 | target month already past (not yet in the data) |
+| 9 | 2026-09 | ridge | 1,786 | 2,202 | 2,680 | target month already past (not yet in the data) |
 
 ### banana (beyond tested range — climatology only)
 
 | horizon | target_month | model | q10 | q50 | q90 | label |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | 2026-01 | gbm_quantile | 2,636 | 2,838 | 3,029 | target month already past (not yet in the data) |
-| 2 | 2026-02 | gbm_quantile | 2,375 | 2,607 | 2,848 | target month already past (not yet in the data) |
-| 3 | 2026-03 | gbm_quantile | 2,286 | 2,462 | 2,745 | target month already past (not yet in the data) |
-| 4 | 2026-04 | ridge | 2,079 | 2,300 | 2,529 | target month already past (not yet in the data) |
-| 5 | 2026-05 | ridge | 2,078 | 2,292 | 2,503 | target month already past (not yet in the data) |
-| 6 | 2026-06 | gbm_quantile | 2,369 | 2,614 | 2,874 | target month already past (not yet in the data) |
-| 7 | 2026-07 | gbm_quantile | 2,719 | 3,051 | 3,226 | target month already past (not yet in the data) |
-| 8 | 2026-08 | gbm_quantile | 2,999 | 3,438 | 3,592 | target month already past (not yet in the data) |
-| 9 | 2026-09 | ridge | 3,325 | 3,573 | 3,914 | target month already past (not yet in the data) |
+| 1 | 2026-01 | gbm_quantile | 2,658 | 2,839 | 3,041 | target month already past (not yet in the data) |
+| 2 | 2026-02 | gbm_quantile | 2,345 | 2,571 | 2,882 | target month already past (not yet in the data) |
+| 3 | 2026-03 | ridge | 2,179 | 2,426 | 2,660 | target month already past (not yet in the data) |
+| 4 | 2026-04 | ridge | 2,079 | 2,311 | 2,541 | target month already past (not yet in the data) |
+| 5 | 2026-05 | ridge | 2,068 | 2,276 | 2,512 | target month already past (not yet in the data) |
+| 6 | 2026-06 | gbm_quantile | 2,342 | 2,594 | 2,895 | target month already past (not yet in the data) |
+| 7 | 2026-07 | ridge | 2,704 | 2,926 | 3,250 | target month already past (not yet in the data) |
+| 8 | 2026-08 | ridge | 2,987 | 3,262 | 3,613 | target month already past (not yet in the data) |
+| 9 | 2026-09 | ridge | 3,285 | 3,571 | 3,908 | target month already past (not yet in the data) |
 
 ### bhindi (beyond tested range — climatology only)
 
 | horizon | target_month | model | q10 | q50 | q90 | label |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | 2026-01 | gbm_quantile | 2,658 | 3,052 | 3,268 | target month already past (not yet in the data) |
-| 2 | 2026-02 | gbm_quantile | 3,171 | 3,567 | 3,953 | target month already past (not yet in the data) |
-| 3 | 2026-03 | gbm_quantile | 3,686 | 4,143 | 4,742 | target month already past (not yet in the data) |
-| 4 | 2026-04 | gbm_quantile | 4,097 | 4,811 | 5,580 | target month already past (not yet in the data) |
-| 5 | 2026-05 | gbm_quantile | 3,963 | 4,727 | 5,610 | target month already past (not yet in the data) |
-| 6 | 2026-06 | ridge | 4,041 | 4,784 | 5,570 | target month already past (not yet in the data) |
-| 7 | 2026-07 | ridge | 3,744 | 4,482 | 5,054 | target month already past (not yet in the data) |
-| 8 | 2026-08 | ridge | 3,342 | 3,934 | 4,437 | target month already past (not yet in the data) |
-| 9 | 2026-09 | ridge | 2,932 | 3,416 | 3,884 | target month already past (not yet in the data) |
+| 1 | 2026-01 | gbm_quantile | 2,608 | 3,047 | 3,378 | target month already past (not yet in the data) |
+| 2 | 2026-02 | gbm_quantile | 3,006 | 3,490 | 4,470 | target month already past (not yet in the data) |
+| 3 | 2026-03 | gbm_quantile | 3,436 | 3,998 | 4,972 | target month already past (not yet in the data) |
+| 4 | 2026-04 | gbm_quantile | 3,966 | 4,640 | 5,728 | target month already past (not yet in the data) |
+| 5 | 2026-05 | ridge | 3,828 | 4,622 | 5,787 | target month already past (not yet in the data) |
+| 6 | 2026-06 | ridge | 3,632 | 4,402 | 5,523 | target month already past (not yet in the data) |
+| 7 | 2026-07 | ridge | 3,396 | 4,118 | 5,148 | target month already past (not yet in the data) |
+| 8 | 2026-08 | gbm_quantile | 3,297 | 3,683 | 4,504 | target month already past (not yet in the data) |
+| 9 | 2026-09 | gbm_quantile | 2,760 | 3,257 | 3,934 | target month already past (not yet in the data) |
 
 ### bitter_gourd (beyond tested range — climatology only)
 
 | horizon | target_month | model | q10 | q50 | q90 | label |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | 2026-01 | ridge | 2,792 | 3,185 | 3,664 | target month already past (not yet in the data) |
-| 2 | 2026-02 | gbm_quantile | 3,060 | 3,632 | 4,159 | target month already past (not yet in the data) |
-| 3 | 2026-03 | ridge | 3,283 | 4,016 | 4,948 | target month already past (not yet in the data) |
-| 4 | 2026-04 | ridge | 3,884 | 4,659 | 5,875 | target month already past (not yet in the data) |
-| 5 | 2026-05 | ridge | 4,282 | 5,158 | 6,625 | target month already past (not yet in the data) |
-| 6 | 2026-06 | ridge | 4,244 | 5,098 | 6,446 | target month already past (not yet in the data) |
-| 7 | 2026-07 | ridge | 3,959 | 4,782 | 6,194 | target month already past (not yet in the data) |
-| 8 | 2026-08 | ridge | 3,993 | 4,836 | 6,262 | target month already past (not yet in the data) |
-| 9 | 2026-09 | ridge | 3,318 | 4,009 | 5,090 | target month already past (not yet in the data) |
+| 1 | 2026-01 | ridge | 2,743 | 3,147 | 3,760 | target month already past (not yet in the data) |
+| 2 | 2026-02 | ridge | 3,114 | 3,705 | 4,744 | target month already past (not yet in the data) |
+| 3 | 2026-03 | ridge | 3,430 | 4,259 | 5,443 | target month already past (not yet in the data) |
+| 4 | 2026-04 | gbm_quantile | 3,879 | 4,461 | 5,696 | target month already past (not yet in the data) |
+| 5 | 2026-05 | gbm_quantile | 4,307 | 4,821 | 5,956 | target month already past (not yet in the data) |
+| 6 | 2026-06 | gbm_quantile | 4,136 | 4,773 | 5,966 | target month already past (not yet in the data) |
+| 7 | 2026-07 | gbm_quantile | 4,066 | 4,503 | 5,572 | target month already past (not yet in the data) |
+| 8 | 2026-08 | gbm_quantile | 4,066 | 4,531 | 5,584 | target month already past (not yet in the data) |
+| 9 | 2026-09 | ridge | 3,092 | 3,747 | 4,889 | target month already past (not yet in the data) |
 
 ### black_gram (beyond tested range — climatology only)
 
 | horizon | target_month | model | q10 | q50 | q90 | label |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | 2026-01 | ridge | 9,121 | 9,698 | 10,337 | target month already past (not yet in the data) |
-| 2 | 2026-02 | gbm_quantile | 8,780 | 9,150 | 10,122 | target month already past (not yet in the data) |
-| 3 | 2026-03 | ridge | 8,213 | 9,140 | 9,996 | target month already past (not yet in the data) |
-| 4 | 2026-04 | ridge | 8,232 | 9,216 | 10,208 | target month already past (not yet in the data) |
-| 5 | 2026-05 | ridge | 8,594 | 9,735 | 10,924 | target month already past (not yet in the data) |
-| 6 | 2026-06 | ridge | 8,780 | 9,876 | 11,258 | target month already past (not yet in the data) |
-| 7 | 2026-07 | ridge | 8,916 | 10,061 | 11,677 | target month already past (not yet in the data) |
-| 8 | 2026-08 | ridge | 9,897 | 11,288 | 13,217 | target month already past (not yet in the data) |
-| 9 | 2026-09 | ridge | 9,796 | 11,258 | 13,116 | target month already past (not yet in the data) |
+| 1 | 2026-01 | gbm_quantile | 9,053 | 9,569 | 10,361 | target month already past (not yet in the data) |
+| 2 | 2026-02 | gbm_quantile | 8,827 | 9,391 | 10,269 | target month already past (not yet in the data) |
+| 3 | 2026-03 | ridge | 8,142 | 9,121 | 10,197 | target month already past (not yet in the data) |
+| 4 | 2026-04 | ridge | 8,054 | 9,241 | 10,291 | target month already past (not yet in the data) |
+| 5 | 2026-05 | ridge | 8,401 | 9,690 | 10,994 | target month already past (not yet in the data) |
+| 6 | 2026-06 | ridge | 8,534 | 9,650 | 11,126 | target month already past (not yet in the data) |
+| 7 | 2026-07 | ridge | 8,724 | 9,864 | 11,588 | target month already past (not yet in the data) |
+| 8 | 2026-08 | ridge | 9,612 | 11,094 | 13,083 | target month already past (not yet in the data) |
+| 9 | 2026-09 | gbm_quantile | 9,949 | 11,541 | 13,034 | target month already past (not yet in the data) |
 
 ### bottle_gourd (beyond tested range — climatology only)
 
 | horizon | target_month | model | q10 | q50 | q90 | label |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | 2026-01 | ridge | 1,420 | 1,628 | 1,826 | target month already past (not yet in the data) |
-| 2 | 2026-02 | ridge | 1,526 | 1,814 | 2,117 | target month already past (not yet in the data) |
-| 3 | 2026-03 | ridge | 1,794 | 2,107 | 2,579 | target month already past (not yet in the data) |
-| 4 | 2026-04 | ridge | 1,988 | 2,289 | 2,782 | target month already past (not yet in the data) |
-| 5 | 2026-05 | ridge | 2,064 | 2,411 | 2,930 | target month already past (not yet in the data) |
-| 6 | 2026-06 | ridge | 2,228 | 2,580 | 3,110 | target month already past (not yet in the data) |
-| 7 | 2026-07 | gbm_quantile | 2,275 | 2,588 | 2,970 | target month already past (not yet in the data) |
-| 8 | 2026-08 | gbm_quantile | 2,238 | 2,497 | 2,865 | target month already past (not yet in the data) |
-| 9 | 2026-09 | ridge | 1,825 | 2,162 | 2,623 | target month already past (not yet in the data) |
+| 1 | 2026-01 | ridge | 1,410 | 1,646 | 1,848 | target month already past (not yet in the data) |
+| 2 | 2026-02 | gbm_quantile | 1,429 | 1,853 | 2,247 | target month already past (not yet in the data) |
+| 3 | 2026-03 | gbm_quantile | 1,628 | 2,115 | 2,647 | target month already past (not yet in the data) |
+| 4 | 2026-04 | ridge | 1,958 | 2,344 | 2,923 | target month already past (not yet in the data) |
+| 5 | 2026-05 | gbm_quantile | 2,057 | 2,406 | 2,832 | target month already past (not yet in the data) |
+| 6 | 2026-06 | gbm_quantile | 2,247 | 2,665 | 2,982 | target month already past (not yet in the data) |
+| 7 | 2026-07 | gbm_quantile | 2,264 | 2,718 | 2,986 | target month already past (not yet in the data) |
+| 8 | 2026-08 | gbm_quantile | 2,220 | 2,654 | 2,982 | target month already past (not yet in the data) |
+| 9 | 2026-09 | gbm_quantile | 1,879 | 2,195 | 2,620 | target month already past (not yet in the data) |
 
 ### brinjal (beyond tested range — climatology only)
 
 | horizon | target_month | model | q10 | q50 | q90 | label |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | 2026-01 | ridge | 2,138 | 2,404 | 2,710 | target month already past (not yet in the data) |
-| 2 | 2026-02 | ridge | 2,208 | 2,526 | 2,891 | target month already past (not yet in the data) |
-| 3 | 2026-03 | ridge | 2,431 | 2,785 | 3,197 | target month already past (not yet in the data) |
-| 4 | 2026-04 | gbm_quantile | 3,100 | 3,541 | 3,984 | target month already past (not yet in the data) |
-| 5 | 2026-05 | gbm_quantile | 3,249 | 3,839 | 4,318 | target month already past (not yet in the data) |
-| 6 | 2026-06 | ridge | 3,322 | 3,824 | 4,432 | target month already past (not yet in the data) |
-| 7 | 2026-07 | gbm_quantile | 3,370 | 3,970 | 4,613 | target month already past (not yet in the data) |
-| 8 | 2026-08 | gbm_quantile | 3,027 | 3,382 | 3,953 | target month already past (not yet in the data) |
-| 9 | 2026-09 | gbm_quantile | 2,629 | 2,966 | 3,428 | target month already past (not yet in the data) |
+| 1 | 2026-01 | ridge | 2,093 | 2,361 | 2,742 | target month already past (not yet in the data) |
+| 2 | 2026-02 | ridge | 2,180 | 2,560 | 3,035 | target month already past (not yet in the data) |
+| 3 | 2026-03 | ridge | 2,494 | 2,888 | 3,471 | target month already past (not yet in the data) |
+| 4 | 2026-04 | gbm_quantile | 3,036 | 3,437 | 4,071 | target month already past (not yet in the data) |
+| 5 | 2026-05 | ridge | 3,219 | 3,698 | 4,498 | target month already past (not yet in the data) |
+| 6 | 2026-06 | gbm_quantile | 3,328 | 3,824 | 4,299 | target month already past (not yet in the data) |
+| 7 | 2026-07 | gbm_quantile | 3,328 | 3,954 | 4,384 | target month already past (not yet in the data) |
+| 8 | 2026-08 | gbm_quantile | 2,906 | 3,378 | 3,929 | target month already past (not yet in the data) |
+| 9 | 2026-09 | gbm_quantile | 2,460 | 2,938 | 3,517 | target month already past (not yet in the data) |
 
 ### castor (beyond tested range — climatology only)
 
 | horizon | target_month | model | q10 | q50 | q90 | label |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | 2026-01 | gbm_quantile | 7,778 | 8,115 | 8,457 | target month already past (not yet in the data) |
-| 2 | 2026-02 | gbm_quantile | 7,602 | 7,955 | 8,359 | target month already past (not yet in the data) |
-| 3 | 2026-03 | gbm_quantile | 7,534 | 7,822 | 8,205 | target month already past (not yet in the data) |
-| 4 | 2026-04 | gbm_quantile | 7,599 | 8,009 | 8,387 | target month already past (not yet in the data) |
-| 5 | 2026-05 | gbm_quantile | 7,756 | 8,143 | 8,517 | target month already past (not yet in the data) |
-| 6 | 2026-06 | gbm_quantile | 7,807 | 8,279 | 8,802 | target month already past (not yet in the data) |
-| 7 | 2026-07 | gbm_quantile | 8,228 | 8,649 | 9,092 | target month already past (not yet in the data) |
-| 8 | 2026-08 | ridge | 8,195 | 8,748 | 9,302 | target month already past (not yet in the data) |
-| 9 | 2026-09 | ridge | 8,662 | 9,232 | 9,840 | target month already past (not yet in the data) |
+| 1 | 2026-01 | gbm_quantile | 7,884 | 8,106 | 8,375 | target month already past (not yet in the data) |
+| 2 | 2026-02 | gbm_quantile | 7,682 | 7,915 | 8,335 | target month already past (not yet in the data) |
+| 3 | 2026-03 | gbm_quantile | 7,509 | 7,792 | 8,226 | target month already past (not yet in the data) |
+| 4 | 2026-04 | gbm_quantile | 7,655 | 7,955 | 8,392 | target month already past (not yet in the data) |
+| 5 | 2026-05 | gbm_quantile | 7,871 | 8,162 | 8,485 | target month already past (not yet in the data) |
+| 6 | 2026-06 | gbm_quantile | 7,879 | 8,243 | 8,700 | target month already past (not yet in the data) |
+| 7 | 2026-07 | gbm_quantile | 8,085 | 8,645 | 9,033 | target month already past (not yet in the data) |
+| 8 | 2026-08 | ridge | 8,005 | 8,548 | 9,095 | target month already past (not yet in the data) |
+| 9 | 2026-09 | ridge | 8,537 | 9,080 | 9,684 | target month already past (not yet in the data) |
 
 ### chrysanthemum (beyond tested range — climatology only)
 
 | horizon | target_month | model | q10 | q50 | q90 | label |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | 2026-01 | gbm_quantile | 6,663 | 8,577 | 10,646 | target month already past (not yet in the data) |
-| 2 | 2026-02 | gbm_quantile | 5,390 | 6,965 | 8,560 | target month already past (not yet in the data) |
-| 3 | 2026-03 | gbm_quantile | 4,764 | 6,016 | 7,691 | target month already past (not yet in the data) |
-| 4 | 2026-04 | gbm_quantile | 4,478 | 5,528 | 7,139 | target month already past (not yet in the data) |
-| 5 | 2026-05 | gbm_quantile | 4,478 | 5,557 | 7,139 | target month already past (not yet in the data) |
-| 6 | 2026-06 | gbm_quantile | 5,144 | 6,564 | 7,918 | target month already past (not yet in the data) |
-| 7 | 2026-07 | ridge | 5,621 | 7,333 | 9,287 | target month already past (not yet in the data) |
-| 8 | 2026-08 | ridge | 7,830 | 9,836 | 12,470 | target month already past (not yet in the data) |
-| 9 | 2026-09 | ridge | 9,293 | 11,991 | 15,605 | target month already past (not yet in the data) |
+| 1 | 2026-01 | gbm_quantile | 6,677 | 8,554 | 10,557 | target month already past (not yet in the data) |
+| 2 | 2026-02 | gbm_quantile | 5,698 | 7,028 | 8,283 | target month already past (not yet in the data) |
+| 3 | 2026-03 | gbm_quantile | 4,717 | 5,903 | 7,115 | target month already past (not yet in the data) |
+| 4 | 2026-04 | gbm_quantile | 4,349 | 5,416 | 7,002 | target month already past (not yet in the data) |
+| 5 | 2026-05 | gbm_quantile | 4,397 | 5,474 | 7,001 | target month already past (not yet in the data) |
+| 6 | 2026-06 | gbm_quantile | 5,256 | 6,599 | 7,678 | target month already past (not yet in the data) |
+| 7 | 2026-07 | gbm_quantile | 6,014 | 7,530 | 9,412 | target month already past (not yet in the data) |
+| 8 | 2026-08 | ridge | 7,773 | 9,664 | 12,246 | target month already past (not yet in the data) |
+| 9 | 2026-09 | ridge | 9,408 | 11,933 | 15,288 | target month already past (not yet in the data) |
 
 ### cluster_beans (beyond tested range — climatology only)
 
 | horizon | target_month | model | q10 | q50 | q90 | label |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | 2026-01 | ridge | 2,821 | 3,186 | 3,595 | target month already past (not yet in the data) |
-| 2 | 2026-02 | gbm_quantile | 3,199 | 3,855 | 4,323 | target month already past (not yet in the data) |
-| 3 | 2026-03 | gbm_quantile | 3,945 | 4,452 | 5,102 | target month already past (not yet in the data) |
-| 4 | 2026-04 | ridge | 4,632 | 5,412 | 6,324 | target month already past (not yet in the data) |
-| 5 | 2026-05 | gbm_quantile | 4,413 | 5,242 | 6,062 | target month already past (not yet in the data) |
-| 6 | 2026-06 | gbm_quantile | 4,311 | 4,955 | 5,532 | target month already past (not yet in the data) |
-| 7 | 2026-07 | gbm_quantile | 3,891 | 4,370 | 4,834 | target month already past (not yet in the data) |
-| 8 | 2026-08 | ridge | 3,148 | 3,859 | 4,568 | target month already past (not yet in the data) |
-| 9 | 2026-09 | ridge | 2,833 | 3,440 | 4,046 | target month already past (not yet in the data) |
+| 1 | 2026-01 | ridge | 2,747 | 3,168 | 3,648 | target month already past (not yet in the data) |
+| 2 | 2026-02 | gbm_quantile | 3,191 | 3,781 | 4,635 | target month already past (not yet in the data) |
+| 3 | 2026-03 | gbm_quantile | 3,860 | 4,717 | 5,562 | target month already past (not yet in the data) |
+| 4 | 2026-04 | ridge | 4,518 | 5,547 | 6,741 | target month already past (not yet in the data) |
+| 5 | 2026-05 | ridge | 4,312 | 5,361 | 6,566 | target month already past (not yet in the data) |
+| 6 | 2026-06 | ridge | 3,907 | 4,902 | 6,184 | target month already past (not yet in the data) |
+| 7 | 2026-07 | ridge | 3,270 | 4,268 | 5,391 | target month already past (not yet in the data) |
+| 8 | 2026-08 | ridge | 2,779 | 3,657 | 4,597 | target month already past (not yet in the data) |
+| 9 | 2026-09 | gbm_quantile | 2,854 | 3,300 | 3,993 | target month already past (not yet in the data) |
 
 ### coriander (beyond tested range — climatology only)
 
 | horizon | target_month | model | q10 | q50 | q90 | label |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | 2026-01 | ridge | 2,687 | 3,283 | 4,206 | target month already past (not yet in the data) |
-| 2 | 2026-02 | ridge | 3,206 | 4,168 | 5,849 | target month already past (not yet in the data) |
-| 3 | 2026-03 | ridge | 4,838 | 6,442 | 8,838 | target month already past (not yet in the data) |
-| 4 | 2026-04 | ridge | 5,737 | 8,012 | 10,390 | target month already past (not yet in the data) |
-| 5 | 2026-05 | ridge | 5,971 | 8,231 | 10,666 | target month already past (not yet in the data) |
-| 6 | 2026-06 | gbm_quantile | 5,411 | 7,698 | 10,013 | target month already past (not yet in the data) |
-| 7 | 2026-07 | ridge | 4,063 | 5,732 | 7,526 | target month already past (not yet in the data) |
-| 8 | 2026-08 | ridge | 3,268 | 4,346 | 5,882 | target month already past (not yet in the data) |
-| 9 | 2026-09 | gbm_quantile | 2,642 | 3,665 | 5,413 | target month already past (not yet in the data) |
+| 1 | 2026-01 | ridge | 2,613 | 3,346 | 4,284 | target month already past (not yet in the data) |
+| 2 | 2026-02 | ridge | 3,075 | 4,393 | 6,162 | target month already past (not yet in the data) |
+| 3 | 2026-03 | gbm_quantile | 4,324 | 6,048 | 8,816 | target month already past (not yet in the data) |
+| 4 | 2026-04 | gbm_quantile | 5,518 | 7,641 | 10,075 | target month already past (not yet in the data) |
+| 5 | 2026-05 | ridge | 5,466 | 7,816 | 10,413 | target month already past (not yet in the data) |
+| 6 | 2026-06 | ridge | 4,973 | 6,997 | 9,383 | target month already past (not yet in the data) |
+| 7 | 2026-07 | gbm_quantile | 4,470 | 5,579 | 7,417 | target month already past (not yet in the data) |
+| 8 | 2026-08 | seasonal_naive | 2,030 | 3,175 | 4,983 | target month already past (not yet in the data) |
+| 9 | 2026-09 | seasonal_naive | 1,701 | 2,628 | 3,937 | target month already past (not yet in the data) |
 
 ### cotton (beyond tested range — climatology only)
 
 | horizon | target_month | model | q10 | q50 | q90 | label |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | 2026-01 | gbm_quantile | 9,169 | 9,926 | 10,199 | target month already past (not yet in the data) |
-| 2 | 2026-02 | gbm_quantile | 9,028 | 9,913 | 10,220 | target month already past (not yet in the data) |
-| 3 | 2026-03 | gbm_quantile | 9,030 | 9,923 | 10,302 | target month already past (not yet in the data) |
-| 4 | 2026-04 | gbm_quantile | 9,107 | 9,957 | 10,517 | target month already past (not yet in the data) |
-| 5 | 2026-05 | ridge | 8,910 | 9,974 | 11,441 | target month already past (not yet in the data) |
-| 6 | 2026-06 | ridge | 9,069 | 10,212 | 11,639 | target month already past (not yet in the data) |
-| 7 | 2026-07 | ridge | 9,153 | 10,313 | 11,757 | target month already past (not yet in the data) |
-| 8 | 2026-08 | ridge | 9,402 | 10,602 | 12,239 | target month already past (not yet in the data) |
-| 9 | 2026-09 | ridge | 9,640 | 10,992 | 12,626 | target month already past (not yet in the data) |
+| 1 | 2026-01 | gbm_quantile | 9,127 | 9,793 | 10,353 | target month already past (not yet in the data) |
+| 2 | 2026-02 | gbm_quantile | 8,955 | 9,785 | 10,508 | target month already past (not yet in the data) |
+| 3 | 2026-03 | gbm_quantile | 8,846 | 9,817 | 10,508 | target month already past (not yet in the data) |
+| 4 | 2026-04 | gbm_quantile | 8,902 | 9,891 | 10,582 | target month already past (not yet in the data) |
+| 5 | 2026-05 | ridge | 8,760 | 10,034 | 11,483 | target month already past (not yet in the data) |
+| 6 | 2026-06 | ridge | 8,768 | 10,051 | 11,462 | target month already past (not yet in the data) |
+| 7 | 2026-07 | ridge | 8,933 | 10,284 | 11,722 | target month already past (not yet in the data) |
+| 8 | 2026-08 | ridge | 9,212 | 10,586 | 12,112 | target month already past (not yet in the data) |
+| 9 | 2026-09 | ridge | 9,588 | 11,079 | 12,740 | target month already past (not yet in the data) |
 
 ### cowpea_grain (beyond tested range — climatology only)
 
 | horizon | target_month | model | q10 | q50 | q90 | label |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | 2026-01 | ridge | 8,014 | 8,371 | 8,722 | target month already past (not yet in the data) |
-| 2 | 2026-02 | gbm_quantile | 7,924 | 8,343 | 8,661 | target month already past (not yet in the data) |
-| 3 | 2026-03 | gbm_quantile | 7,772 | 8,255 | 8,575 | target month already past (not yet in the data) |
-| 4 | 2026-04 | ridge | 7,826 | 8,368 | 8,887 | target month already past (not yet in the data) |
-| 5 | 2026-05 | ridge | 7,915 | 8,467 | 9,019 | target month already past (not yet in the data) |
-| 6 | 2026-06 | ridge | 8,168 | 8,744 | 9,298 | target month already past (not yet in the data) |
-| 7 | 2026-07 | ridge | 8,594 | 9,178 | 9,718 | target month already past (not yet in the data) |
-| 8 | 2026-08 | ridge | 8,945 | 9,537 | 10,106 | target month already past (not yet in the data) |
-| 9 | 2026-09 | ridge | 9,063 | 9,707 | 10,239 | target month already past (not yet in the data) |
+| 1 | 2026-01 | gbm_quantile | 8,183 | 8,406 | 8,742 | target month already past (not yet in the data) |
+| 2 | 2026-02 | gbm_quantile | 7,927 | 8,317 | 8,746 | target month already past (not yet in the data) |
+| 3 | 2026-03 | gbm_quantile | 7,844 | 8,226 | 8,646 | target month already past (not yet in the data) |
+| 4 | 2026-04 | gbm_quantile | 7,936 | 8,286 | 8,717 | target month already past (not yet in the data) |
+| 5 | 2026-05 | gbm_quantile | 8,131 | 8,474 | 8,856 | target month already past (not yet in the data) |
+| 6 | 2026-06 | gbm_quantile | 8,218 | 8,685 | 9,270 | target month already past (not yet in the data) |
+| 7 | 2026-07 | gbm_quantile | 8,717 | 9,112 | 9,748 | target month already past (not yet in the data) |
+| 8 | 2026-08 | gbm_quantile | 9,038 | 9,372 | 10,076 | target month already past (not yet in the data) |
+| 9 | 2026-09 | gbm_quantile | 9,123 | 9,475 | 10,139 | target month already past (not yet in the data) |
 
 ### cowpea_veg (beyond tested range — climatology only)
 
 | horizon | target_month | model | q10 | q50 | q90 | label |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | 2026-01 | ridge | 3,238 | 3,651 | 4,126 | target month already past (not yet in the data) |
-| 2 | 2026-02 | ridge | 3,566 | 4,224 | 4,832 | target month already past (not yet in the data) |
-| 3 | 2026-03 | ridge | 4,050 | 4,743 | 5,687 | target month already past (not yet in the data) |
-| 4 | 2026-04 | ridge | 4,344 | 5,152 | 6,245 | target month already past (not yet in the data) |
-| 5 | 2026-05 | ridge | 4,667 | 5,488 | 6,739 | target month already past (not yet in the data) |
-| 6 | 2026-06 | ridge | 4,768 | 5,578 | 6,817 | target month already past (not yet in the data) |
-| 7 | 2026-07 | gbm_quantile | 4,615 | 5,528 | 6,085 | target month already past (not yet in the data) |
-| 8 | 2026-08 | gbm_quantile | 4,486 | 5,149 | 6,014 | target month already past (not yet in the data) |
-| 9 | 2026-09 | gbm_quantile | 3,875 | 4,700 | 5,566 | target month already past (not yet in the data) |
+| 1 | 2026-01 | ridge | 3,206 | 3,689 | 4,235 | target month already past (not yet in the data) |
+| 2 | 2026-02 | ridge | 3,653 | 4,352 | 5,189 | target month already past (not yet in the data) |
+| 3 | 2026-03 | ridge | 4,158 | 4,942 | 6,298 | target month already past (not yet in the data) |
+| 4 | 2026-04 | ridge | 4,258 | 5,248 | 6,696 | target month already past (not yet in the data) |
+| 5 | 2026-05 | ridge | 4,268 | 5,400 | 6,801 | target month already past (not yet in the data) |
+| 6 | 2026-06 | ridge | 4,346 | 5,336 | 6,632 | target month already past (not yet in the data) |
+| 7 | 2026-07 | gbm_quantile | 4,390 | 5,356 | 6,258 | target month already past (not yet in the data) |
+| 8 | 2026-08 | gbm_quantile | 4,198 | 5,058 | 6,016 | target month already past (not yet in the data) |
+| 9 | 2026-09 | gbm_quantile | 3,833 | 4,647 | 5,844 | target month already past (not yet in the data) |
 
 ### crossandra (beyond tested range — climatology only)
 
 | horizon | target_month | model | q10 | q50 | q90 | label |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | 2026-01 | ridge | 40,265 | 50,182 | 62,432 | target month already past (not yet in the data) |
-| 2 | 2026-02 | ridge | 34,432 | 45,615 | 58,562 | target month already past (not yet in the data) |
-| 3 | 2026-03 | ridge | 27,906 | 36,856 | 49,190 | target month already past (not yet in the data) |
-| 4 | 2026-04 | ridge | 23,861 | 32,002 | 41,872 | target month already past (not yet in the data) |
-| 5 | 2026-05 | ridge | 17,929 | 23,376 | 31,923 | target month already past (not yet in the data) |
-| 6 | 2026-06 | gbm_quantile | 15,134 | 20,044 | 27,858 | target month already past (not yet in the data) |
-| 7 | 2026-07 | gbm_quantile | 14,125 | 18,716 | 25,590 | target month already past (not yet in the data) |
-| 8 | 2026-08 | gbm_quantile | 15,434 | 20,705 | 28,000 | target month already past (not yet in the data) |
-| 9 | 2026-09 | gbm_quantile | 18,183 | 24,917 | 33,651 | target month already past (not yet in the data) |
+| 1 | 2026-01 | ridge | 40,872 | 50,911 | 63,404 | target month already past (not yet in the data) |
+| 2 | 2026-02 | ridge | 35,390 | 46,103 | 59,879 | target month already past (not yet in the data) |
+| 3 | 2026-03 | ridge | 28,605 | 37,260 | 49,690 | target month already past (not yet in the data) |
+| 4 | 2026-04 | gbm_quantile | 23,517 | 31,714 | 37,844 | target month already past (not yet in the data) |
+| 5 | 2026-05 | ridge | 18,078 | 23,548 | 32,005 | target month already past (not yet in the data) |
+| 6 | 2026-06 | ridge | 14,814 | 19,995 | 26,864 | target month already past (not yet in the data) |
+| 7 | 2026-07 | gbm_quantile | 14,774 | 19,484 | 25,290 | target month already past (not yet in the data) |
+| 8 | 2026-08 | gbm_quantile | 15,978 | 20,931 | 27,766 | target month already past (not yet in the data) |
+| 9 | 2026-09 | gbm_quantile | 18,345 | 25,203 | 32,877 | target month already past (not yet in the data) |
 
 ### cucumber (beyond tested range — climatology only)
 
 | horizon | target_month | model | q10 | q50 | q90 | label |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | 2026-01 | ridge | 2,361 | 2,662 | 3,017 | target month already past (not yet in the data) |
-| 2 | 2026-02 | ridge | 2,786 | 3,198 | 3,714 | target month already past (not yet in the data) |
-| 3 | 2026-03 | ridge | 3,256 | 3,748 | 4,409 | target month already past (not yet in the data) |
-| 4 | 2026-04 | gbm_quantile | 3,507 | 4,297 | 4,660 | target month already past (not yet in the data) |
-| 5 | 2026-05 | gbm_quantile | 3,507 | 4,391 | 4,768 | target month already past (not yet in the data) |
-| 6 | 2026-06 | gbm_quantile | 3,488 | 4,300 | 4,657 | target month already past (not yet in the data) |
-| 7 | 2026-07 | ridge | 3,110 | 3,726 | 4,346 | target month already past (not yet in the data) |
-| 8 | 2026-08 | ridge | 2,665 | 3,232 | 3,786 | target month already past (not yet in the data) |
-| 9 | 2026-09 | ridge | 2,416 | 2,894 | 3,418 | target month already past (not yet in the data) |
+| 1 | 2026-01 | ridge | 2,377 | 2,677 | 3,076 | target month already past (not yet in the data) |
+| 2 | 2026-02 | ridge | 2,798 | 3,244 | 3,893 | target month already past (not yet in the data) |
+| 3 | 2026-03 | ridge | 3,247 | 3,891 | 4,651 | target month already past (not yet in the data) |
+| 4 | 2026-04 | ridge | 3,507 | 4,312 | 5,238 | target month already past (not yet in the data) |
+| 5 | 2026-05 | ridge | 3,500 | 4,332 | 5,250 | target month already past (not yet in the data) |
+| 6 | 2026-06 | ridge | 3,275 | 4,135 | 4,949 | target month already past (not yet in the data) |
+| 7 | 2026-07 | ridge | 2,890 | 3,671 | 4,355 | target month already past (not yet in the data) |
+| 8 | 2026-08 | ridge | 2,426 | 3,110 | 3,684 | target month already past (not yet in the data) |
+| 9 | 2026-09 | ridge | 2,139 | 2,716 | 3,318 | target month already past (not yet in the data) |
 
 ### curry_leaf (beyond tested range — climatology only)
 
 | horizon | target_month | model | q10 | q50 | q90 | label |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | 2026-01 | gbm_quantile | 2,744 | 3,197 | 3,763 | target month already past (not yet in the data) |
-| 2 | 2026-02 | seasonal_naive | 2,622 | 3,368 | 4,485 | target month already past (not yet in the data) |
-| 3 | 2026-03 | seasonal_naive | 3,697 | 4,883 | 6,718 | target month already past (not yet in the data) |
-| 4 | 2026-04 | seasonal_naive | 3,599 | 4,832 | 6,749 | target month already past (not yet in the data) |
-| 5 | 2026-05 | climatology | 3,560 | 4,509 | 5,039 | target month already past (not yet in the data) |
-| 6 | 2026-06 | gbm_quantile | 4,264 | 5,041 | 5,721 | target month already past (not yet in the data) |
-| 7 | 2026-07 | gbm_quantile | 4,281 | 5,006 | 5,800 | target month already past (not yet in the data) |
-| 8 | 2026-08 | seasonal_naive | 3,697 | 5,023 | 7,176 | target month already past (not yet in the data) |
-| 9 | 2026-09 | seasonal_naive | 3,122 | 4,267 | 6,062 | target month already past (not yet in the data) |
+| 1 | 2026-01 | gbm_quantile | 2,822 | 3,295 | 3,901 | target month already past (not yet in the data) |
+| 2 | 2026-02 | gbm_quantile | 2,799 | 3,459 | 4,166 | target month already past (not yet in the data) |
+| 3 | 2026-03 | seasonal_naive | 3,297 | 4,498 | 6,087 | target month already past (not yet in the data) |
+| 4 | 2026-04 | seasonal_naive | 3,322 | 4,606 | 6,372 | target month already past (not yet in the data) |
+| 5 | 2026-05 | seasonal_naive | 2,941 | 4,115 | 5,803 | target month already past (not yet in the data) |
+| 6 | 2026-06 | seasonal_naive | 2,963 | 4,166 | 5,658 | target month already past (not yet in the data) |
+| 7 | 2026-07 | seasonal_naive | 3,081 | 4,256 | 5,795 | target month already past (not yet in the data) |
+| 8 | 2026-08 | seasonal_naive | 3,605 | 4,889 | 6,747 | target month already past (not yet in the data) |
+| 9 | 2026-09 | seasonal_naive | 3,098 | 4,123 | 5,721 | target month already past (not yet in the data) |
 
 ### dry_chilli (beyond tested range — climatology only)
 
 | horizon | target_month | model | q10 | q50 | q90 | label |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | 2026-01 | ridge | 18,525 | 19,942 | 21,480 | target month already past (not yet in the data) |
-| 2 | 2026-02 | gbm_quantile | 17,128 | 20,667 | 22,469 | target month already past (not yet in the data) |
-| 3 | 2026-03 | ridge | 16,378 | 18,531 | 21,179 | target month already past (not yet in the data) |
-| 4 | 2026-04 | ridge | 16,643 | 19,353 | 22,140 | target month already past (not yet in the data) |
-| 5 | 2026-05 | ridge | 17,785 | 21,229 | 24,218 | target month already past (not yet in the data) |
-| 6 | 2026-06 | gbm_quantile | 19,601 | 22,881 | 26,301 | target month already past (not yet in the data) |
-| 7 | 2026-07 | gbm_quantile | 21,694 | 24,609 | 27,805 | target month already past (not yet in the data) |
-| 8 | 2026-08 | ridge | 20,452 | 25,921 | 30,123 | target month already past (not yet in the data) |
-| 9 | 2026-09 | gbm_quantile | 23,257 | 26,758 | 30,004 | target month already past (not yet in the data) |
+| 1 | 2026-01 | ridge | 18,639 | 20,024 | 21,538 | target month already past (not yet in the data) |
+| 2 | 2026-02 | ridge | 17,375 | 19,056 | 21,148 | target month already past (not yet in the data) |
+| 3 | 2026-03 | ridge | 16,585 | 18,629 | 20,758 | target month already past (not yet in the data) |
+| 4 | 2026-04 | ridge | 16,863 | 19,383 | 21,775 | target month already past (not yet in the data) |
+| 5 | 2026-05 | ridge | 17,873 | 21,092 | 23,862 | target month already past (not yet in the data) |
+| 6 | 2026-06 | gbm_quantile | 20,038 | 23,028 | 25,346 | target month already past (not yet in the data) |
+| 7 | 2026-07 | gbm_quantile | 21,776 | 24,578 | 26,994 | target month already past (not yet in the data) |
+| 8 | 2026-08 | gbm_quantile | 22,938 | 26,003 | 29,166 | target month already past (not yet in the data) |
+| 9 | 2026-09 | gbm_quantile | 23,748 | 27,268 | 29,690 | target month already past (not yet in the data) |
 
 ### green_chilli (beyond tested range — climatology only)
 
 | horizon | target_month | model | q10 | q50 | q90 | label |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | 2026-01 | ridge | 2,729 | 3,049 | 3,479 | target month already past (not yet in the data) |
-| 2 | 2026-02 | ridge | 2,963 | 3,398 | 3,995 | target month already past (not yet in the data) |
-| 3 | 2026-03 | gbm_quantile | 3,005 | 3,417 | 3,941 | target month already past (not yet in the data) |
-| 4 | 2026-04 | ridge | 3,318 | 3,951 | 4,734 | target month already past (not yet in the data) |
-| 5 | 2026-05 | ridge | 3,523 | 4,277 | 5,034 | target month already past (not yet in the data) |
-| 6 | 2026-06 | ridge | 4,239 | 5,109 | 5,957 | target month already past (not yet in the data) |
-| 7 | 2026-07 | gbm_quantile | 4,559 | 5,776 | 6,522 | target month already past (not yet in the data) |
-| 8 | 2026-08 | gbm_quantile | 5,029 | 6,149 | 7,046 | target month already past (not yet in the data) |
-| 9 | 2026-09 | gbm_quantile | 4,509 | 5,668 | 6,384 | target month already past (not yet in the data) |
+| 1 | 2026-01 | ridge | 2,749 | 3,064 | 3,556 | target month already past (not yet in the data) |
+| 2 | 2026-02 | ridge | 3,005 | 3,464 | 4,344 | target month already past (not yet in the data) |
+| 3 | 2026-03 | ridge | 3,102 | 3,679 | 4,624 | target month already past (not yet in the data) |
+| 4 | 2026-04 | ridge | 3,366 | 4,071 | 4,991 | target month already past (not yet in the data) |
+| 5 | 2026-05 | ridge | 3,427 | 4,210 | 5,050 | target month already past (not yet in the data) |
+| 6 | 2026-06 | ridge | 3,926 | 4,905 | 5,887 | target month already past (not yet in the data) |
+| 7 | 2026-07 | ridge | 4,545 | 5,586 | 6,770 | target month already past (not yet in the data) |
+| 8 | 2026-08 | gbm_quantile | 4,893 | 6,326 | 7,619 | target month already past (not yet in the data) |
+| 9 | 2026-09 | ridge | 4,564 | 5,533 | 6,609 | target month already past (not yet in the data) |
 
 ### green_gram (beyond tested range — climatology only)
 
 | horizon | target_month | model | q10 | q50 | q90 | label |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | 2026-01 | ridge | 10,249 | 10,957 | 11,682 | target month already past (not yet in the data) |
-| 2 | 2026-02 | ridge | 9,420 | 10,359 | 11,379 | target month already past (not yet in the data) |
-| 3 | 2026-03 | ridge | 9,323 | 10,334 | 11,594 | target month already past (not yet in the data) |
-| 4 | 2026-04 | ridge | 10,275 | 11,356 | 12,905 | target month already past (not yet in the data) |
-| 5 | 2026-05 | ridge | 10,155 | 11,388 | 13,073 | target month already past (not yet in the data) |
-| 6 | 2026-06 | ridge | 10,222 | 11,514 | 13,490 | target month already past (not yet in the data) |
-| 7 | 2026-07 | ridge | 10,397 | 11,839 | 13,676 | target month already past (not yet in the data) |
-| 8 | 2026-08 | ridge | 10,636 | 12,127 | 14,055 | target month already past (not yet in the data) |
-| 9 | 2026-09 | ridge | 10,749 | 12,164 | 14,270 | target month already past (not yet in the data) |
+| 1 | 2026-01 | ridge | 10,331 | 11,033 | 11,683 | target month already past (not yet in the data) |
+| 2 | 2026-02 | gbm_quantile | 9,874 | 10,598 | 11,144 | target month already past (not yet in the data) |
+| 3 | 2026-03 | ridge | 9,245 | 10,352 | 11,466 | target month already past (not yet in the data) |
+| 4 | 2026-04 | ridge | 10,256 | 11,442 | 12,970 | target month already past (not yet in the data) |
+| 5 | 2026-05 | ridge | 10,023 | 11,359 | 12,928 | target month already past (not yet in the data) |
+| 6 | 2026-06 | ridge | 9,974 | 11,254 | 13,125 | target month already past (not yet in the data) |
+| 7 | 2026-07 | gbm_quantile | 11,032 | 12,225 | 13,530 | target month already past (not yet in the data) |
+| 8 | 2026-08 | gbm_quantile | 11,184 | 12,611 | 14,297 | target month already past (not yet in the data) |
+| 9 | 2026-09 | ridge | 10,713 | 12,115 | 14,104 | target month already past (not yet in the data) |
 
 ### groundnut (beyond tested range — climatology only)
 
 | horizon | target_month | model | q10 | q50 | q90 | label |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | 2026-01 | gbm_quantile | 7,405 | 7,789 | 8,104 | target month already past (not yet in the data) |
-| 2 | 2026-02 | gbm_quantile | 7,258 | 7,774 | 8,129 | target month already past (not yet in the data) |
-| 3 | 2026-03 | gbm_quantile | 7,430 | 7,982 | 8,175 | target month already past (not yet in the data) |
-| 4 | 2026-04 | gbm_quantile | 7,638 | 8,173 | 8,446 | target month already past (not yet in the data) |
-| 5 | 2026-05 | gbm_quantile | 7,832 | 8,486 | 8,800 | target month already past (not yet in the data) |
-| 6 | 2026-06 | gbm_quantile | 8,311 | 8,984 | 9,460 | target month already past (not yet in the data) |
-| 7 | 2026-07 | gbm_quantile | 8,543 | 9,417 | 9,693 | target month already past (not yet in the data) |
-| 8 | 2026-08 | gbm_quantile | 8,592 | 9,613 | 9,773 | target month already past (not yet in the data) |
-| 9 | 2026-09 | ridge | 8,998 | 9,780 | 10,429 | target month already past (not yet in the data) |
+| 1 | 2026-01 | gbm_quantile | 7,379 | 7,730 | 8,153 | target month already past (not yet in the data) |
+| 2 | 2026-02 | gbm_quantile | 7,094 | 7,665 | 8,165 | target month already past (not yet in the data) |
+| 3 | 2026-03 | ridge | 7,298 | 8,085 | 8,630 | target month already past (not yet in the data) |
+| 4 | 2026-04 | ridge | 7,614 | 8,326 | 9,020 | target month already past (not yet in the data) |
+| 5 | 2026-05 | gbm_quantile | 7,897 | 8,364 | 8,721 | target month already past (not yet in the data) |
+| 6 | 2026-06 | ridge | 8,089 | 8,839 | 9,582 | target month already past (not yet in the data) |
+| 7 | 2026-07 | ridge | 8,489 | 9,195 | 10,025 | target month already past (not yet in the data) |
+| 8 | 2026-08 | ridge | 8,568 | 9,241 | 10,100 | target month already past (not yet in the data) |
+| 9 | 2026-09 | ridge | 8,971 | 9,666 | 10,417 | target month already past (not yet in the data) |
 
 ### guava (beyond tested range — climatology only)
 
 | horizon | target_month | model | q10 | q50 | q90 | label |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | 2026-01 | gbm_quantile | 2,767 | 3,109 | 3,291 | target month already past (not yet in the data) |
-| 2 | 2026-02 | gbm_quantile | 3,181 | 3,768 | 4,070 | target month already past (not yet in the data) |
-| 3 | 2026-03 | gbm_quantile | 3,785 | 4,624 | 5,364 | target month already past (not yet in the data) |
-| 4 | 2026-04 | gbm_quantile | 4,402 | 5,112 | 6,028 | target month already past (not yet in the data) |
-| 5 | 2026-05 | gbm_quantile | 4,467 | 5,322 | 6,096 | target month already past (not yet in the data) |
-| 6 | 2026-06 | gbm_quantile | 4,497 | 5,657 | 6,543 | target month already past (not yet in the data) |
-| 7 | 2026-07 | gbm_quantile | 4,498 | 5,571 | 6,325 | target month already past (not yet in the data) |
-| 8 | 2026-08 | ridge | 4,197 | 4,853 | 5,462 | target month already past (not yet in the data) |
-| 9 | 2026-09 | ridge | 3,730 | 4,311 | 4,928 | target month already past (not yet in the data) |
+| 1 | 2026-01 | gbm_quantile | 2,781 | 3,059 | 3,269 | target month already past (not yet in the data) |
+| 2 | 2026-02 | gbm_quantile | 3,049 | 3,717 | 4,159 | target month already past (not yet in the data) |
+| 3 | 2026-03 | gbm_quantile | 3,549 | 4,752 | 5,344 | target month already past (not yet in the data) |
+| 4 | 2026-04 | gbm_quantile | 4,214 | 5,314 | 6,043 | target month already past (not yet in the data) |
+| 5 | 2026-05 | gbm_quantile | 4,376 | 5,429 | 6,070 | target month already past (not yet in the data) |
+| 6 | 2026-06 | gbm_quantile | 4,432 | 5,594 | 6,356 | target month already past (not yet in the data) |
+| 7 | 2026-07 | gbm_quantile | 4,432 | 5,563 | 6,295 | target month already past (not yet in the data) |
+| 8 | 2026-08 | gbm_quantile | 3,852 | 4,869 | 5,611 | target month already past (not yet in the data) |
+| 9 | 2026-09 | gbm_quantile | 3,474 | 4,228 | 4,977 | target month already past (not yet in the data) |
 
 ### horse_gram (beyond tested range — climatology only)
 
 | horizon | target_month | model | q10 | q50 | q90 | label |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | 2026-01 | gbm_quantile | 6,584 | 6,965 | 7,298 | target month already past (not yet in the data) |
-| 2 | 2026-02 | gbm_quantile | 6,407 | 6,718 | 7,168 | target month already past (not yet in the data) |
-| 3 | 2026-03 | ridge | 6,042 | 6,504 | 6,822 | target month already past (not yet in the data) |
-| 4 | 2026-04 | ridge | 6,026 | 6,466 | 6,812 | target month already past (not yet in the data) |
-| 5 | 2026-05 | ridge | 5,990 | 6,478 | 6,805 | target month already past (not yet in the data) |
-| 6 | 2026-06 | ridge | 6,132 | 6,592 | 6,937 | target month already past (not yet in the data) |
-| 7 | 2026-07 | ridge | 6,364 | 6,808 | 7,143 | target month already past (not yet in the data) |
-| 8 | 2026-08 | ridge | 6,770 | 7,215 | 7,663 | target month already past (not yet in the data) |
-| 9 | 2026-09 | ridge | 6,876 | 7,283 | 7,727 | target month already past (not yet in the data) |
+| 1 | 2026-01 | gbm_quantile | 6,584 | 6,956 | 7,305 | target month already past (not yet in the data) |
+| 2 | 2026-02 | gbm_quantile | 6,430 | 6,707 | 7,084 | target month already past (not yet in the data) |
+| 3 | 2026-03 | gbm_quantile | 6,401 | 6,603 | 7,008 | target month already past (not yet in the data) |
+| 4 | 2026-04 | gbm_quantile | 6,327 | 6,579 | 7,037 | target month already past (not yet in the data) |
+| 5 | 2026-05 | gbm_quantile | 6,347 | 6,648 | 7,037 | target month already past (not yet in the data) |
+| 6 | 2026-06 | gbm_quantile | 6,403 | 6,806 | 7,131 | target month already past (not yet in the data) |
+| 7 | 2026-07 | gbm_quantile | 6,488 | 7,067 | 7,498 | target month already past (not yet in the data) |
+| 8 | 2026-08 | gbm_quantile | 6,773 | 7,439 | 7,648 | target month already past (not yet in the data) |
+| 9 | 2026-09 | ridge | 6,819 | 7,197 | 7,671 | target month already past (not yet in the data) |
 
 ### jasmine (beyond tested range — climatology only)
 
 | horizon | target_month | model | q10 | q50 | q90 | label |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | 2026-01 | ridge | 75,650 | 91,491 | 114,923 | target month already past (not yet in the data) |
-| 2 | 2026-02 | ridge | 72,182 | 92,554 | 120,737 | target month already past (not yet in the data) |
-| 3 | 2026-03 | gbm_quantile | 51,484 | 65,839 | 81,455 | target month already past (not yet in the data) |
-| 4 | 2026-04 | gbm_quantile | 36,373 | 44,879 | 61,779 | target month already past (not yet in the data) |
-| 5 | 2026-05 | ridge | 26,080 | 33,104 | 45,404 | target month already past (not yet in the data) |
-| 6 | 2026-06 | ridge | 20,858 | 26,610 | 36,941 | target month already past (not yet in the data) |
-| 7 | 2026-07 | ridge | 20,027 | 26,023 | 35,794 | target month already past (not yet in the data) |
-| 8 | 2026-08 | ridge | 21,318 | 28,370 | 39,109 | target month already past (not yet in the data) |
-| 9 | 2026-09 | ridge | 32,408 | 43,076 | 59,414 | target month already past (not yet in the data) |
+| 1 | 2026-01 | ridge | 74,064 | 89,861 | 111,614 | target month already past (not yet in the data) |
+| 2 | 2026-02 | ridge | 72,756 | 92,144 | 118,885 | target month already past (not yet in the data) |
+| 3 | 2026-03 | ridge | 55,466 | 74,092 | 96,187 | target month already past (not yet in the data) |
+| 4 | 2026-04 | ridge | 40,594 | 52,738 | 70,868 | target month already past (not yet in the data) |
+| 5 | 2026-05 | ridge | 26,199 | 33,134 | 45,488 | target month already past (not yet in the data) |
+| 6 | 2026-06 | ridge | 20,659 | 26,382 | 36,663 | target month already past (not yet in the data) |
+| 7 | 2026-07 | ridge | 19,576 | 25,577 | 35,313 | target month already past (not yet in the data) |
+| 8 | 2026-08 | ridge | 20,735 | 27,387 | 38,548 | target month already past (not yet in the data) |
+| 9 | 2026-09 | ridge | 31,585 | 42,042 | 58,029 | target month already past (not yet in the data) |
 
 ### lablab (beyond tested range — climatology only)
 
 | horizon | target_month | model | q10 | q50 | q90 | label |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | 2026-01 | ridge | 4,027 | 4,537 | 5,128 | target month already past (not yet in the data) |
-| 2 | 2026-02 | ridge | 4,638 | 5,351 | 6,261 | target month already past (not yet in the data) |
-| 3 | 2026-03 | gbm_quantile | 5,178 | 6,103 | 7,110 | target month already past (not yet in the data) |
-| 4 | 2026-04 | gbm_quantile | 5,783 | 7,006 | 7,937 | target month already past (not yet in the data) |
-| 5 | 2026-05 | gbm_quantile | 6,142 | 7,692 | 8,371 | target month already past (not yet in the data) |
-| 6 | 2026-06 | gbm_quantile | 6,039 | 7,279 | 8,142 | target month already past (not yet in the data) |
-| 7 | 2026-07 | ridge | 5,342 | 6,312 | 7,438 | target month already past (not yet in the data) |
-| 8 | 2026-08 | ridge | 4,682 | 5,565 | 6,660 | target month already past (not yet in the data) |
-| 9 | 2026-09 | ridge | 4,150 | 4,975 | 6,055 | target month already past (not yet in the data) |
+| 1 | 2026-01 | ridge | 3,998 | 4,524 | 5,212 | target month already past (not yet in the data) |
+| 2 | 2026-02 | gbm_quantile | 4,610 | 5,452 | 6,535 | target month already past (not yet in the data) |
+| 3 | 2026-03 | gbm_quantile | 5,230 | 6,023 | 7,231 | target month already past (not yet in the data) |
+| 4 | 2026-04 | gbm_quantile | 5,830 | 6,914 | 8,126 | target month already past (not yet in the data) |
+| 5 | 2026-05 | gbm_quantile | 5,969 | 7,443 | 8,752 | target month already past (not yet in the data) |
+| 6 | 2026-06 | gbm_quantile | 5,873 | 6,981 | 7,851 | target month already past (not yet in the data) |
+| 7 | 2026-07 | gbm_quantile | 5,333 | 6,242 | 7,037 | target month already past (not yet in the data) |
+| 8 | 2026-08 | gbm_quantile | 4,611 | 5,486 | 6,528 | target month already past (not yet in the data) |
+| 9 | 2026-09 | gbm_quantile | 4,176 | 4,841 | 5,826 | target month already past (not yet in the data) |
 
 ### maize (beyond tested range — climatology only)
 
 | horizon | target_month | model | q10 | q50 | q90 | label |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | 2026-01 | gbm_quantile | 2,297 | 2,373 | 2,498 | target month already past (not yet in the data) |
-| 2 | 2026-02 | ridge | 2,339 | 2,481 | 2,624 | target month already past (not yet in the data) |
-| 3 | 2026-03 | ridge | 2,382 | 2,534 | 2,693 | target month already past (not yet in the data) |
-| 4 | 2026-04 | ridge | 2,457 | 2,629 | 2,811 | target month already past (not yet in the data) |
-| 5 | 2026-05 | ridge | 2,577 | 2,760 | 2,970 | target month already past (not yet in the data) |
-| 6 | 2026-06 | ridge | 2,727 | 2,924 | 3,170 | target month already past (not yet in the data) |
-| 7 | 2026-07 | gbm_quantile | 2,740 | 2,924 | 3,099 | target month already past (not yet in the data) |
-| 8 | 2026-08 | gbm_quantile | 2,751 | 2,943 | 3,213 | target month already past (not yet in the data) |
-| 9 | 2026-09 | gbm_quantile | 2,727 | 2,937 | 3,155 | target month already past (not yet in the data) |
+| 1 | 2026-01 | gbm_quantile | 2,317 | 2,372 | 2,472 | target month already past (not yet in the data) |
+| 2 | 2026-02 | gbm_quantile | 2,306 | 2,361 | 2,479 | target month already past (not yet in the data) |
+| 3 | 2026-03 | ridge | 2,367 | 2,537 | 2,724 | target month already past (not yet in the data) |
+| 4 | 2026-04 | gbm_quantile | 2,393 | 2,481 | 2,587 | target month already past (not yet in the data) |
+| 5 | 2026-05 | ridge | 2,558 | 2,767 | 2,980 | target month already past (not yet in the data) |
+| 6 | 2026-06 | ridge | 2,649 | 2,883 | 3,130 | target month already past (not yet in the data) |
+| 7 | 2026-07 | gbm_quantile | 2,752 | 2,960 | 2,983 | target month already past (not yet in the data) |
+| 8 | 2026-08 | gbm_quantile | 2,774 | 2,970 | 3,224 | target month already past (not yet in the data) |
+| 9 | 2026-09 | gbm_quantile | 2,729 | 2,961 | 3,117 | target month already past (not yet in the data) |
 
 ### mango (beyond tested range — climatology only)
 
 | horizon | target_month | model | q10 | q50 | q90 | label |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | 2026-01 | gbm_quantile | 6,192 | 7,174 | 7,982 | target month already past (not yet in the data) |
-| 2 | 2026-02 | ridge | 6,267 | 7,459 | 8,663 | target month already past (not yet in the data) |
-| 3 | 2026-03 | ridge | 5,883 | 7,135 | 8,299 | target month already past (not yet in the data) |
-| 4 | 2026-04 | ridge | 5,455 | 6,425 | 7,628 | target month already past (not yet in the data) |
-| 5 | 2026-05 | gbm_quantile | 4,884 | 5,683 | 6,474 | target month already past (not yet in the data) |
-| 6 | 2026-06 | gbm_quantile | 4,068 | 4,974 | 5,792 | target month already past (not yet in the data) |
-| 7 | 2026-07 | gbm_quantile | 3,914 | 4,570 | 5,243 | target month already past (not yet in the data) |
-| 8 | 2026-08 | gbm_quantile | 3,836 | 4,433 | 5,013 | target month already past (not yet in the data) |
-| 9 | 2026-09 | gbm_quantile | 3,904 | 4,521 | 5,222 | target month already past (not yet in the data) |
+| 1 | 2026-01 | ridge | 6,294 | 7,233 | 8,156 | target month already past (not yet in the data) |
+| 2 | 2026-02 | ridge | 6,397 | 7,603 | 8,831 | target month already past (not yet in the data) |
+| 3 | 2026-03 | ridge | 5,982 | 7,164 | 8,411 | target month already past (not yet in the data) |
+| 4 | 2026-04 | ridge | 5,526 | 6,516 | 7,741 | target month already past (not yet in the data) |
+| 5 | 2026-05 | gbm_quantile | 4,929 | 5,851 | 6,400 | target month already past (not yet in the data) |
+| 6 | 2026-06 | gbm_quantile | 4,306 | 4,955 | 5,763 | target month already past (not yet in the data) |
+| 7 | 2026-07 | gbm_quantile | 4,142 | 4,548 | 5,279 | target month already past (not yet in the data) |
+| 8 | 2026-08 | gbm_quantile | 4,082 | 4,508 | 5,130 | target month already past (not yet in the data) |
+| 9 | 2026-09 | gbm_quantile | 4,142 | 4,554 | 5,282 | target month already past (not yet in the data) |
 
 ### marigold (beyond tested range — climatology only)
 
 | horizon | target_month | model | q10 | q50 | q90 | label |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | 2026-01 | ridge | 4,386 | 5,167 | 6,177 | target month already past (not yet in the data) |
-| 2 | 2026-02 | ridge | 3,296 | 4,089 | 5,061 | target month already past (not yet in the data) |
-| 3 | 2026-03 | ridge | 2,755 | 3,443 | 4,200 | target month already past (not yet in the data) |
-| 4 | 2026-04 | ridge | 2,634 | 3,226 | 4,006 | target month already past (not yet in the data) |
-| 5 | 2026-05 | gbm_quantile | 2,721 | 3,538 | 4,644 | target month already past (not yet in the data) |
-| 6 | 2026-06 | ridge | 3,641 | 4,479 | 5,475 | target month already past (not yet in the data) |
-| 7 | 2026-07 | gbm_quantile | 4,804 | 6,075 | 7,021 | target month already past (not yet in the data) |
-| 8 | 2026-08 | gbm_quantile | 6,054 | 7,628 | 8,965 | target month already past (not yet in the data) |
-| 9 | 2026-09 | ridge | 6,794 | 8,460 | 10,665 | target month already past (not yet in the data) |
+| 1 | 2026-01 | ridge | 4,389 | 5,202 | 6,251 | target month already past (not yet in the data) |
+| 2 | 2026-02 | gbm_quantile | 3,364 | 4,212 | 4,809 | target month already past (not yet in the data) |
+| 3 | 2026-03 | ridge | 2,758 | 3,511 | 4,295 | target month already past (not yet in the data) |
+| 4 | 2026-04 | ridge | 2,641 | 3,286 | 4,056 | target month already past (not yet in the data) |
+| 5 | 2026-05 | gbm_quantile | 2,755 | 3,538 | 4,447 | target month already past (not yet in the data) |
+| 6 | 2026-06 | ridge | 3,530 | 4,441 | 5,476 | target month already past (not yet in the data) |
+| 7 | 2026-07 | gbm_quantile | 4,916 | 5,970 | 7,199 | target month already past (not yet in the data) |
+| 8 | 2026-08 | gbm_quantile | 6,226 | 7,506 | 9,438 | target month already past (not yet in the data) |
+| 9 | 2026-09 | gbm_quantile | 6,523 | 8,165 | 11,035 | target month already past (not yet in the data) |
 
 ### moringa_annual (beyond tested range — climatology only)
 
 | horizon | target_month | model | q10 | q50 | q90 | label |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | 2026-01 | ridge | 6,122 | 7,221 | 8,785 | target month already past (not yet in the data) |
-| 2 | 2026-02 | ridge | 4,267 | 5,434 | 7,149 | target month already past (not yet in the data) |
-| 3 | 2026-03 | ridge | 3,260 | 4,290 | 5,693 | target month already past (not yet in the data) |
-| 4 | 2026-04 | ridge | 2,812 | 3,716 | 4,821 | target month already past (not yet in the data) |
-| 5 | 2026-05 | ridge | 2,810 | 3,734 | 4,554 | target month already past (not yet in the data) |
-| 6 | 2026-06 | gbm_quantile | 2,956 | 3,979 | 4,936 | target month already past (not yet in the data) |
-| 7 | 2026-07 | gbm_quantile | 3,407 | 4,524 | 5,780 | target month already past (not yet in the data) |
-| 8 | 2026-08 | ridge | 4,658 | 5,922 | 7,767 | target month already past (not yet in the data) |
-| 9 | 2026-09 | ridge | 6,189 | 7,859 | 10,635 | target month already past (not yet in the data) |
+| 1 | 2026-01 | ridge | 5,769 | 7,106 | 8,856 | target month already past (not yet in the data) |
+| 2 | 2026-02 | ridge | 4,157 | 5,580 | 7,419 | target month already past (not yet in the data) |
+| 3 | 2026-03 | gbm_quantile | 2,875 | 4,127 | 5,878 | target month already past (not yet in the data) |
+| 4 | 2026-04 | gbm_quantile | 2,543 | 3,598 | 5,066 | target month already past (not yet in the data) |
+| 5 | 2026-05 | gbm_quantile | 2,614 | 3,585 | 5,072 | target month already past (not yet in the data) |
+| 6 | 2026-06 | ridge | 2,683 | 3,529 | 4,652 | target month already past (not yet in the data) |
+| 7 | 2026-07 | ridge | 3,211 | 4,331 | 5,689 | target month already past (not yet in the data) |
+| 8 | 2026-08 | gbm_quantile | 4,193 | 5,607 | 7,903 | target month already past (not yet in the data) |
+| 9 | 2026-09 | ridge | 5,620 | 7,350 | 10,228 | target month already past (not yet in the data) |
 
 ### moringa_ratoon (beyond tested range — climatology only)
 
 | horizon | target_month | model | q10 | q50 | q90 | label |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | 2026-01 | ridge | 6,122 | 7,221 | 8,785 | target month already past (not yet in the data) |
-| 2 | 2026-02 | ridge | 4,267 | 5,434 | 7,149 | target month already past (not yet in the data) |
-| 3 | 2026-03 | ridge | 3,260 | 4,290 | 5,693 | target month already past (not yet in the data) |
-| 4 | 2026-04 | ridge | 2,812 | 3,716 | 4,821 | target month already past (not yet in the data) |
-| 5 | 2026-05 | ridge | 2,810 | 3,734 | 4,554 | target month already past (not yet in the data) |
-| 6 | 2026-06 | gbm_quantile | 2,956 | 3,979 | 4,936 | target month already past (not yet in the data) |
-| 7 | 2026-07 | gbm_quantile | 3,407 | 4,524 | 5,780 | target month already past (not yet in the data) |
-| 8 | 2026-08 | ridge | 4,658 | 5,922 | 7,767 | target month already past (not yet in the data) |
-| 9 | 2026-09 | ridge | 6,189 | 7,859 | 10,635 | target month already past (not yet in the data) |
+| 1 | 2026-01 | ridge | 5,769 | 7,106 | 8,856 | target month already past (not yet in the data) |
+| 2 | 2026-02 | ridge | 4,157 | 5,580 | 7,419 | target month already past (not yet in the data) |
+| 3 | 2026-03 | gbm_quantile | 2,875 | 4,127 | 5,878 | target month already past (not yet in the data) |
+| 4 | 2026-04 | gbm_quantile | 2,543 | 3,598 | 5,066 | target month already past (not yet in the data) |
+| 5 | 2026-05 | gbm_quantile | 2,614 | 3,585 | 5,072 | target month already past (not yet in the data) |
+| 6 | 2026-06 | ridge | 2,683 | 3,529 | 4,652 | target month already past (not yet in the data) |
+| 7 | 2026-07 | ridge | 3,211 | 4,331 | 5,689 | target month already past (not yet in the data) |
+| 8 | 2026-08 | gbm_quantile | 4,193 | 5,607 | 7,903 | target month already past (not yet in the data) |
+| 9 | 2026-09 | ridge | 5,620 | 7,350 | 10,228 | target month already past (not yet in the data) |
 
 ### muskmelon (beyond tested range — climatology only)
 
 | horizon | target_month | model | q10 | q50 | q90 | label |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | 2026-01 | ridge | 1,850 | 2,103 | 2,380 | target month already past (not yet in the data) |
-| 2 | 2026-02 | ridge | 2,162 | 2,542 | 2,996 | target month already past (not yet in the data) |
-| 3 | 2026-03 | ridge | 2,525 | 3,007 | 3,583 | target month already past (not yet in the data) |
-| 4 | 2026-04 | ridge | 3,001 | 3,464 | 4,107 | target month already past (not yet in the data) |
-| 5 | 2026-05 | ridge | 3,216 | 3,742 | 4,398 | target month already past (not yet in the data) |
-| 6 | 2026-06 | ridge | 2,902 | 3,462 | 4,057 | target month already past (not yet in the data) |
-| 7 | 2026-07 | ridge | 2,576 | 3,104 | 3,702 | target month already past (not yet in the data) |
-| 8 | 2026-08 | ridge | 2,281 | 2,759 | 3,264 | target month already past (not yet in the data) |
-| 9 | 2026-09 | gbm_quantile | 1,859 | 2,233 | 2,648 | target month already past (not yet in the data) |
+| 1 | 2026-01 | ridge | 1,824 | 2,112 | 2,407 | target month already past (not yet in the data) |
+| 2 | 2026-02 | ridge | 2,182 | 2,627 | 3,123 | target month already past (not yet in the data) |
+| 3 | 2026-03 | ridge | 2,566 | 3,189 | 3,737 | target month already past (not yet in the data) |
+| 4 | 2026-04 | ridge | 2,969 | 3,613 | 4,220 | target month already past (not yet in the data) |
+| 5 | 2026-05 | ridge | 3,062 | 3,713 | 4,319 | target month already past (not yet in the data) |
+| 6 | 2026-06 | ridge | 2,726 | 3,345 | 3,930 | target month already past (not yet in the data) |
+| 7 | 2026-07 | ridge | 2,465 | 3,054 | 3,618 | target month already past (not yet in the data) |
+| 8 | 2026-08 | ridge | 2,184 | 2,703 | 3,213 | target month already past (not yet in the data) |
+| 9 | 2026-09 | ridge | 1,814 | 2,246 | 2,719 | target month already past (not yet in the data) |
 
 ### paddy (beyond tested range — climatology only)
 
 | horizon | target_month | model | q10 | q50 | q90 | label |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | 2026-01 | gbm_quantile | 2,823 | 2,896 | 3,006 | target month already past (not yet in the data) |
-| 2 | 2026-02 | gbm_quantile | 2,760 | 2,878 | 3,018 | target month already past (not yet in the data) |
-| 3 | 2026-03 | gbm_quantile | 2,739 | 2,844 | 2,960 | target month already past (not yet in the data) |
-| 4 | 2026-04 | gbm_quantile | 2,748 | 2,913 | 3,006 | target month already past (not yet in the data) |
-| 5 | 2026-05 | gbm_quantile | 2,813 | 2,972 | 3,078 | target month already past (not yet in the data) |
-| 6 | 2026-06 | gbm_quantile | 2,870 | 3,060 | 3,190 | target month already past (not yet in the data) |
-| 7 | 2026-07 | gbm_quantile | 2,982 | 3,124 | 3,267 | target month already past (not yet in the data) |
-| 8 | 2026-08 | ridge | 3,058 | 3,226 | 3,401 | target month already past (not yet in the data) |
-| 9 | 2026-09 | ridge | 3,061 | 3,225 | 3,401 | target month already past (not yet in the data) |
+| 1 | 2026-01 | gbm_quantile | 2,791 | 2,883 | 2,987 | target month already past (not yet in the data) |
+| 2 | 2026-02 | gbm_quantile | 2,737 | 2,849 | 2,986 | target month already past (not yet in the data) |
+| 3 | 2026-03 | gbm_quantile | 2,726 | 2,818 | 2,946 | target month already past (not yet in the data) |
+| 4 | 2026-04 | gbm_quantile | 2,723 | 2,863 | 2,984 | target month already past (not yet in the data) |
+| 5 | 2026-05 | gbm_quantile | 2,814 | 2,944 | 3,041 | target month already past (not yet in the data) |
+| 6 | 2026-06 | gbm_quantile | 2,841 | 3,014 | 3,180 | target month already past (not yet in the data) |
+| 7 | 2026-07 | gbm_quantile | 2,910 | 3,109 | 3,221 | target month already past (not yet in the data) |
+| 8 | 2026-08 | gbm_quantile | 3,018 | 3,170 | 3,354 | target month already past (not yet in the data) |
+| 9 | 2026-09 | ridge | 3,015 | 3,182 | 3,398 | target month already past (not yet in the data) |
 
 ### papaya (beyond tested range — climatology only)
 
 | horizon | target_month | model | q10 | q50 | q90 | label |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | 2026-01 | gbm_quantile | 1,942 | 2,158 | 2,496 | target month already past (not yet in the data) |
-| 2 | 2026-02 | gbm_quantile | 1,957 | 2,172 | 2,522 | target month already past (not yet in the data) |
-| 3 | 2026-03 | ridge | 1,964 | 2,281 | 2,640 | target month already past (not yet in the data) |
+| 1 | 2026-01 | gbm_quantile | 1,997 | 2,158 | 2,525 | target month already past (not yet in the data) |
+| 2 | 2026-02 | gbm_quantile | 1,949 | 2,176 | 2,586 | target month already past (not yet in the data) |
+| 3 | 2026-03 | seasonal_naive | 2,280 | 2,764 | 3,387 | target month already past (not yet in the data) |
 | 4 | 2026-04 | seasonal_naive | 2,251 | 2,748 | 3,406 | target month already past (not yet in the data) |
-| 5 | 2026-05 | ridge | 2,288 | 2,563 | 2,983 | target month already past (not yet in the data) |
-| 6 | 2026-06 | ridge | 2,364 | 2,691 | 3,161 | target month already past (not yet in the data) |
-| 7 | 2026-07 | ridge | 2,381 | 2,725 | 3,171 | target month already past (not yet in the data) |
-| 8 | 2026-08 | ridge | 2,242 | 2,532 | 2,942 | target month already past (not yet in the data) |
-| 9 | 2026-09 | ridge | 2,031 | 2,268 | 2,664 | target month already past (not yet in the data) |
+| 5 | 2026-05 | gbm_quantile | 2,399 | 2,670 | 3,022 | target month already past (not yet in the data) |
+| 6 | 2026-06 | seasonal_naive | 2,228 | 2,704 | 3,354 | target month already past (not yet in the data) |
+| 7 | 2026-07 | ridge | 2,377 | 2,703 | 3,182 | target month already past (not yet in the data) |
+| 8 | 2026-08 | ridge | 2,200 | 2,494 | 2,915 | target month already past (not yet in the data) |
+| 9 | 2026-09 | ridge | 2,021 | 2,233 | 2,636 | target month already past (not yet in the data) |
 
 ### pearl_millet (beyond tested range — climatology only)
 
 | horizon | target_month | model | q10 | q50 | q90 | label |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | 2026-01 | gbm_quantile | 3,239 | 3,395 | 3,558 | target month already past (not yet in the data) |
-| 2 | 2026-02 | gbm_quantile | 3,182 | 3,334 | 3,448 | target month already past (not yet in the data) |
-| 3 | 2026-03 | gbm_quantile | 3,054 | 3,219 | 3,390 | target month already past (not yet in the data) |
-| 4 | 2026-04 | gbm_quantile | 3,079 | 3,223 | 3,417 | target month already past (not yet in the data) |
-| 5 | 2026-05 | gbm_quantile | 3,200 | 3,346 | 3,501 | target month already past (not yet in the data) |
-| 6 | 2026-06 | gbm_quantile | 3,299 | 3,541 | 3,663 | target month already past (not yet in the data) |
-| 7 | 2026-07 | gbm_quantile | 3,463 | 3,735 | 3,856 | target month already past (not yet in the data) |
-| 8 | 2026-08 | gbm_quantile | 3,570 | 3,890 | 3,942 | target month already past (not yet in the data) |
-| 9 | 2026-09 | ridge | 3,580 | 3,838 | 4,042 | target month already past (not yet in the data) |
+| 1 | 2026-01 | gbm_quantile | 3,218 | 3,383 | 3,608 | target month already past (not yet in the data) |
+| 2 | 2026-02 | gbm_quantile | 3,161 | 3,317 | 3,491 | target month already past (not yet in the data) |
+| 3 | 2026-03 | gbm_quantile | 3,092 | 3,205 | 3,406 | target month already past (not yet in the data) |
+| 4 | 2026-04 | gbm_quantile | 3,102 | 3,263 | 3,425 | target month already past (not yet in the data) |
+| 5 | 2026-05 | gbm_quantile | 3,187 | 3,353 | 3,535 | target month already past (not yet in the data) |
+| 6 | 2026-06 | gbm_quantile | 3,329 | 3,508 | 3,715 | target month already past (not yet in the data) |
+| 7 | 2026-07 | gbm_quantile | 3,439 | 3,679 | 3,871 | target month already past (not yet in the data) |
+| 8 | 2026-08 | gbm_quantile | 3,561 | 3,852 | 4,013 | target month already past (not yet in the data) |
+| 9 | 2026-09 | seasonal_naive | 3,928 | 4,289 | 4,637 | target month already past (not yet in the data) |
 
 ### pomegranate (beyond tested range — climatology only)
 
 | horizon | target_month | model | q10 | q50 | q90 | label |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | 2026-01 | ridge | 6,296 | 7,113 | 8,148 | target month already past (not yet in the data) |
-| 2 | 2026-02 | ridge | 6,240 | 7,050 | 8,522 | target month already past (not yet in the data) |
-| 3 | 2026-03 | ridge | 6,728 | 7,771 | 9,418 | target month already past (not yet in the data) |
-| 4 | 2026-04 | ridge | 7,582 | 8,695 | 10,345 | target month already past (not yet in the data) |
-| 5 | 2026-05 | ridge | 8,671 | 9,902 | 11,579 | target month already past (not yet in the data) |
-| 6 | 2026-06 | ridge | 9,250 | 10,690 | 12,590 | target month already past (not yet in the data) |
-| 7 | 2026-07 | gbm_quantile | 10,304 | 12,636 | 14,285 | target month already past (not yet in the data) |
-| 8 | 2026-08 | gbm_quantile | 10,856 | 13,333 | 15,010 | target month already past (not yet in the data) |
-| 9 | 2026-09 | gbm_quantile | 10,708 | 13,018 | 14,536 | target month already past (not yet in the data) |
+| 1 | 2026-01 | gbm_quantile | 6,390 | 7,344 | 8,641 | target month already past (not yet in the data) |
+| 2 | 2026-02 | ridge | 6,227 | 7,068 | 8,630 | target month already past (not yet in the data) |
+| 3 | 2026-03 | ridge | 6,619 | 7,776 | 9,404 | target month already past (not yet in the data) |
+| 4 | 2026-04 | ridge | 7,535 | 8,700 | 10,305 | target month already past (not yet in the data) |
+| 5 | 2026-05 | gbm_quantile | 8,316 | 9,571 | 11,447 | target month already past (not yet in the data) |
+| 6 | 2026-06 | ridge | 8,933 | 10,558 | 12,178 | target month already past (not yet in the data) |
+| 7 | 2026-07 | gbm_quantile | 9,960 | 12,177 | 13,734 | target month already past (not yet in the data) |
+| 8 | 2026-08 | gbm_quantile | 10,530 | 12,948 | 14,364 | target month already past (not yet in the data) |
+| 9 | 2026-09 | gbm_quantile | 10,442 | 12,893 | 14,194 | target month already past (not yet in the data) |
 
 ### pumpkin (beyond tested range — climatology only)
 
 | horizon | target_month | model | q10 | q50 | q90 | label |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | 2026-01 | ridge | 1,320 | 1,491 | 1,708 | target month already past (not yet in the data) |
-| 2 | 2026-02 | gbm_quantile | 1,325 | 1,562 | 1,770 | target month already past (not yet in the data) |
-| 3 | 2026-03 | gbm_quantile | 1,466 | 1,680 | 1,908 | target month already past (not yet in the data) |
-| 4 | 2026-04 | ridge | 1,569 | 1,840 | 2,196 | target month already past (not yet in the data) |
-| 5 | 2026-05 | gbm_quantile | 1,863 | 2,088 | 2,608 | target month already past (not yet in the data) |
-| 6 | 2026-06 | gbm_quantile | 1,990 | 2,286 | 2,783 | target month already past (not yet in the data) |
-| 7 | 2026-07 | gbm_quantile | 2,032 | 2,340 | 2,826 | target month already past (not yet in the data) |
-| 8 | 2026-08 | gbm_quantile | 1,948 | 2,227 | 2,673 | target month already past (not yet in the data) |
-| 9 | 2026-09 | gbm_quantile | 1,863 | 2,067 | 2,604 | target month already past (not yet in the data) |
+| 1 | 2026-01 | ridge | 1,329 | 1,501 | 1,732 | target month already past (not yet in the data) |
+| 2 | 2026-02 | gbm_quantile | 1,292 | 1,582 | 1,923 | target month already past (not yet in the data) |
+| 3 | 2026-03 | gbm_quantile | 1,386 | 1,704 | 2,190 | target month already past (not yet in the data) |
+| 4 | 2026-04 | gbm_quantile | 1,598 | 1,844 | 2,400 | target month already past (not yet in the data) |
+| 5 | 2026-05 | gbm_quantile | 1,890 | 2,062 | 2,600 | target month already past (not yet in the data) |
+| 6 | 2026-06 | ridge | 1,820 | 2,235 | 2,806 | target month already past (not yet in the data) |
+| 7 | 2026-07 | ridge | 1,825 | 2,292 | 2,866 | target month already past (not yet in the data) |
+| 8 | 2026-08 | ridge | 1,660 | 2,103 | 2,674 | target month already past (not yet in the data) |
+| 9 | 2026-09 | seasonal_naive | 1,409 | 1,929 | 2,545 | target month already past (not yet in the data) |
 
 ### red_gram (beyond tested range — climatology only)
 
 | horizon | target_month | model | q10 | q50 | q90 | label |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | 2026-01 | gbm_quantile | 8,607 | 9,389 | 10,262 | target month already past (not yet in the data) |
-| 2 | 2026-02 | gbm_quantile | 8,391 | 9,100 | 10,329 | target month already past (not yet in the data) |
-| 3 | 2026-03 | gbm_quantile | 7,828 | 8,858 | 10,123 | target month already past (not yet in the data) |
-| 4 | 2026-04 | gbm_quantile | 7,970 | 8,948 | 10,255 | target month already past (not yet in the data) |
-| 5 | 2026-05 | ridge | 8,319 | 9,347 | 10,361 | target month already past (not yet in the data) |
-| 6 | 2026-06 | ridge | 8,599 | 9,850 | 10,981 | target month already past (not yet in the data) |
-| 7 | 2026-07 | ridge | 9,116 | 10,506 | 11,902 | target month already past (not yet in the data) |
-| 8 | 2026-08 | ridge | 9,451 | 10,932 | 12,367 | target month already past (not yet in the data) |
-| 9 | 2026-09 | ridge | 9,758 | 11,382 | 12,921 | target month already past (not yet in the data) |
+| 1 | 2026-01 | ridge | 8,728 | 9,235 | 9,819 | target month already past (not yet in the data) |
+| 2 | 2026-02 | gbm_quantile | 8,544 | 9,110 | 10,125 | target month already past (not yet in the data) |
+| 3 | 2026-03 | gbm_quantile | 7,994 | 9,016 | 10,032 | target month already past (not yet in the data) |
+| 4 | 2026-04 | gbm_quantile | 8,154 | 9,136 | 10,079 | target month already past (not yet in the data) |
+| 5 | 2026-05 | gbm_quantile | 8,697 | 9,176 | 10,289 | target month already past (not yet in the data) |
+| 6 | 2026-06 | ridge | 8,377 | 9,647 | 10,788 | target month already past (not yet in the data) |
+| 7 | 2026-07 | ridge | 8,942 | 10,244 | 11,735 | target month already past (not yet in the data) |
+| 8 | 2026-08 | ridge | 9,214 | 10,602 | 12,163 | target month already past (not yet in the data) |
+| 9 | 2026-09 | ridge | 9,573 | 11,077 | 12,938 | target month already past (not yet in the data) |
 
 ### ridge_gourd (beyond tested range — climatology only)
 
 | horizon | target_month | model | q10 | q50 | q90 | label |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | 2026-01 | ridge | 2,440 | 2,782 | 3,208 | target month already past (not yet in the data) |
-| 2 | 2026-02 | ridge | 2,654 | 3,177 | 3,811 | target month already past (not yet in the data) |
-| 3 | 2026-03 | ridge | 3,026 | 3,572 | 4,373 | target month already past (not yet in the data) |
-| 4 | 2026-04 | ridge | 3,408 | 3,973 | 4,880 | target month already past (not yet in the data) |
-| 5 | 2026-05 | gbm_quantile | 3,647 | 4,371 | 5,029 | target month already past (not yet in the data) |
-| 6 | 2026-06 | gbm_quantile | 3,611 | 4,222 | 4,949 | target month already past (not yet in the data) |
-| 7 | 2026-07 | gbm_quantile | 3,484 | 4,074 | 4,814 | target month already past (not yet in the data) |
-| 8 | 2026-08 | gbm_quantile | 3,427 | 3,886 | 4,664 | target month already past (not yet in the data) |
-| 9 | 2026-09 | gbm_quantile | 3,087 | 3,553 | 4,394 | target month already past (not yet in the data) |
+| 1 | 2026-01 | gbm_quantile | 2,548 | 2,842 | 3,266 | target month already past (not yet in the data) |
+| 2 | 2026-02 | ridge | 2,659 | 3,273 | 4,181 | target month already past (not yet in the data) |
+| 3 | 2026-03 | ridge | 3,031 | 3,777 | 4,822 | target month already past (not yet in the data) |
+| 4 | 2026-04 | ridge | 3,282 | 4,070 | 5,062 | target month already past (not yet in the data) |
+| 5 | 2026-05 | ridge | 3,482 | 4,379 | 5,438 | target month already past (not yet in the data) |
+| 6 | 2026-06 | gbm_quantile | 3,604 | 4,219 | 5,180 | target month already past (not yet in the data) |
+| 7 | 2026-07 | gbm_quantile | 3,604 | 4,200 | 4,939 | target month already past (not yet in the data) |
+| 8 | 2026-08 | gbm_quantile | 3,527 | 4,053 | 4,937 | target month already past (not yet in the data) |
+| 9 | 2026-09 | gbm_quantile | 3,194 | 3,684 | 4,555 | target month already past (not yet in the data) |
 
 ### sapota (beyond tested range — climatology only)
 
 | horizon | target_month | model | q10 | q50 | q90 | label |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | 2026-01 | ridge | 2,638 | 2,998 | 3,343 | target month already past (not yet in the data) |
-| 2 | 2026-02 | gbm_quantile | 2,640 | 2,980 | 3,230 | target month already past (not yet in the data) |
-| 3 | 2026-03 | gbm_quantile | 2,847 | 3,239 | 3,702 | target month already past (not yet in the data) |
-| 4 | 2026-04 | ridge | 3,005 | 3,546 | 4,215 | target month already past (not yet in the data) |
-| 5 | 2026-05 | ridge | 3,139 | 3,723 | 4,369 | target month already past (not yet in the data) |
-| 6 | 2026-06 | ridge | 3,441 | 4,079 | 4,794 | target month already past (not yet in the data) |
-| 7 | 2026-07 | ridge | 3,695 | 4,471 | 5,364 | target month already past (not yet in the data) |
-| 8 | 2026-08 | ridge | 3,937 | 4,742 | 5,756 | target month already past (not yet in the data) |
-| 9 | 2026-09 | gbm_quantile | 3,893 | 4,460 | 5,392 | target month already past (not yet in the data) |
+| 1 | 2026-01 | gbm_quantile | 2,690 | 3,017 | 3,344 | target month already past (not yet in the data) |
+| 2 | 2026-02 | gbm_quantile | 2,659 | 2,992 | 3,336 | target month already past (not yet in the data) |
+| 3 | 2026-03 | gbm_quantile | 2,842 | 3,226 | 3,691 | target month already past (not yet in the data) |
+| 4 | 2026-04 | gbm_quantile | 3,294 | 3,626 | 4,208 | target month already past (not yet in the data) |
+| 5 | 2026-05 | ridge | 3,136 | 3,724 | 4,264 | target month already past (not yet in the data) |
+| 6 | 2026-06 | gbm_quantile | 3,605 | 4,079 | 5,086 | target month already past (not yet in the data) |
+| 7 | 2026-07 | gbm_quantile | 3,799 | 4,458 | 5,423 | target month already past (not yet in the data) |
+| 8 | 2026-08 | gbm_quantile | 3,992 | 4,790 | 5,778 | target month already past (not yet in the data) |
+| 9 | 2026-09 | gbm_quantile | 3,761 | 4,362 | 5,403 | target month already past (not yet in the data) |
 
 ### sesame (beyond tested range — climatology only)
 
 | horizon | target_month | model | q10 | q50 | q90 | label |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | 2026-01 | gbm_quantile | 14,571 | 15,303 | 15,815 | target month already past (not yet in the data) |
-| 2 | 2026-02 | gbm_quantile | 14,421 | 15,020 | 15,359 | target month already past (not yet in the data) |
-| 3 | 2026-03 | gbm_quantile | 14,295 | 15,020 | 15,391 | target month already past (not yet in the data) |
-| 4 | 2026-04 | gbm_quantile | 14,378 | 15,035 | 15,574 | target month already past (not yet in the data) |
-| 5 | 2026-05 | gbm_quantile | 14,504 | 15,260 | 16,027 | target month already past (not yet in the data) |
-| 6 | 2026-06 | gbm_quantile | 14,937 | 15,945 | 16,469 | target month already past (not yet in the data) |
-| 7 | 2026-07 | gbm_quantile | 15,597 | 16,605 | 17,237 | target month already past (not yet in the data) |
-| 8 | 2026-08 | gbm_quantile | 15,890 | 17,057 | 17,770 | target month already past (not yet in the data) |
-| 9 | 2026-09 | gbm_quantile | 16,025 | 17,060 | 17,894 | target month already past (not yet in the data) |
+| 1 | 2026-01 | gbm_quantile | 14,533 | 15,244 | 15,989 | target month already past (not yet in the data) |
+| 2 | 2026-02 | gbm_quantile | 14,390 | 15,001 | 15,483 | target month already past (not yet in the data) |
+| 3 | 2026-03 | gbm_quantile | 14,314 | 15,001 | 15,462 | target month already past (not yet in the data) |
+| 4 | 2026-04 | gbm_quantile | 14,442 | 15,081 | 15,565 | target month already past (not yet in the data) |
+| 5 | 2026-05 | gbm_quantile | 14,440 | 15,308 | 15,812 | target month already past (not yet in the data) |
+| 6 | 2026-06 | gbm_quantile | 14,935 | 15,937 | 16,503 | target month already past (not yet in the data) |
+| 7 | 2026-07 | gbm_quantile | 15,366 | 16,509 | 17,177 | target month already past (not yet in the data) |
+| 8 | 2026-08 | gbm_quantile | 15,904 | 17,002 | 17,860 | target month already past (not yet in the data) |
+| 9 | 2026-09 | gbm_quantile | 15,940 | 17,087 | 17,865 | target month already past (not yet in the data) |
 
 ### small_onion (beyond tested range — climatology only)
 
 | horizon | target_month | model | q10 | q50 | q90 | label |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | 2026-01 | ridge | 2,307 | 2,738 | 3,104 | target month already past (not yet in the data) |
-| 2 | 2026-02 | ridge | 1,937 | 2,446 | 2,946 | target month already past (not yet in the data) |
-| 3 | 2026-03 | ridge | 1,676 | 2,159 | 2,730 | target month already past (not yet in the data) |
-| 4 | 2026-04 | ridge | 1,580 | 2,143 | 2,768 | target month already past (not yet in the data) |
-| 5 | 2026-05 | ridge | 1,628 | 2,281 | 3,080 | target month already past (not yet in the data) |
-| 6 | 2026-06 | gbm_quantile | 1,947 | 2,560 | 3,132 | target month already past (not yet in the data) |
-| 7 | 2026-07 | gbm_quantile | 2,340 | 2,975 | 3,757 | target month already past (not yet in the data) |
-| 8 | 2026-08 | gbm_quantile | 2,518 | 3,189 | 4,238 | target month already past (not yet in the data) |
-| 9 | 2026-09 | gbm_quantile | 2,864 | 3,419 | 4,906 | target month already past (not yet in the data) |
+| 1 | 2026-01 | ridge | 2,318 | 2,759 | 3,114 | target month already past (not yet in the data) |
+| 2 | 2026-02 | ridge | 2,017 | 2,614 | 3,109 | target month already past (not yet in the data) |
+| 3 | 2026-03 | gbm_quantile | 1,580 | 2,459 | 3,064 | target month already past (not yet in the data) |
+| 4 | 2026-04 | gbm_quantile | 1,504 | 2,184 | 2,816 | target month already past (not yet in the data) |
+| 5 | 2026-05 | gbm_quantile | 1,597 | 2,358 | 3,010 | target month already past (not yet in the data) |
+| 6 | 2026-06 | gbm_quantile | 1,833 | 2,666 | 3,250 | target month already past (not yet in the data) |
+| 7 | 2026-07 | gbm_quantile | 2,346 | 3,066 | 3,959 | target month already past (not yet in the data) |
+| 8 | 2026-08 | gbm_quantile | 2,458 | 3,253 | 4,500 | target month already past (not yet in the data) |
+| 9 | 2026-09 | gbm_quantile | 2,635 | 3,494 | 5,155 | target month already past (not yet in the data) |
 
 ### snake_gourd (beyond tested range — climatology only)
 
 | horizon | target_month | model | q10 | q50 | q90 | label |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | 2026-01 | ridge | 1,714 | 1,954 | 2,202 | target month already past (not yet in the data) |
-| 2 | 2026-02 | gbm_quantile | 1,893 | 2,178 | 2,505 | target month already past (not yet in the data) |
-| 3 | 2026-03 | gbm_quantile | 2,124 | 2,501 | 2,993 | target month already past (not yet in the data) |
-| 4 | 2026-04 | gbm_quantile | 2,452 | 2,820 | 3,287 | target month already past (not yet in the data) |
-| 5 | 2026-05 | gbm_quantile | 2,609 | 3,056 | 3,519 | target month already past (not yet in the data) |
-| 6 | 2026-06 | gbm_quantile | 2,773 | 3,260 | 3,745 | target month already past (not yet in the data) |
-| 7 | 2026-07 | gbm_quantile | 2,722 | 3,186 | 3,670 | target month already past (not yet in the data) |
-| 8 | 2026-08 | ridge | 2,413 | 2,856 | 3,479 | target month already past (not yet in the data) |
-| 9 | 2026-09 | ridge | 2,120 | 2,499 | 3,002 | target month already past (not yet in the data) |
+| 1 | 2026-01 | ridge | 1,702 | 1,960 | 2,196 | target month already past (not yet in the data) |
+| 2 | 2026-02 | gbm_quantile | 1,791 | 2,246 | 2,787 | target month already past (not yet in the data) |
+| 3 | 2026-03 | gbm_quantile | 2,061 | 2,558 | 3,241 | target month already past (not yet in the data) |
+| 4 | 2026-04 | gbm_quantile | 2,405 | 2,878 | 3,444 | target month already past (not yet in the data) |
+| 5 | 2026-05 | gbm_quantile | 2,616 | 3,045 | 3,567 | target month already past (not yet in the data) |
+| 6 | 2026-06 | gbm_quantile | 2,818 | 3,306 | 3,755 | target month already past (not yet in the data) |
+| 7 | 2026-07 | gbm_quantile | 2,818 | 3,313 | 3,753 | target month already past (not yet in the data) |
+| 8 | 2026-08 | ridge | 2,304 | 2,776 | 3,419 | target month already past (not yet in the data) |
+| 9 | 2026-09 | ridge | 2,025 | 2,439 | 3,024 | target month already past (not yet in the data) |
 
 ### sorghum (beyond tested range — climatology only)
 
 | horizon | target_month | model | q10 | q50 | q90 | label |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | 2026-01 | gbm_quantile | 3,860 | 4,016 | 4,158 | target month already past (not yet in the data) |
-| 2 | 2026-02 | gbm_quantile | 3,753 | 3,926 | 4,109 | target month already past (not yet in the data) |
-| 3 | 2026-03 | gbm_quantile | 3,731 | 3,917 | 4,069 | target month already past (not yet in the data) |
-| 4 | 2026-04 | gbm_quantile | 3,847 | 4,024 | 4,180 | target month already past (not yet in the data) |
-| 5 | 2026-05 | gbm_quantile | 3,925 | 4,157 | 4,310 | target month already past (not yet in the data) |
-| 6 | 2026-06 | ridge | 4,186 | 4,469 | 4,730 | target month already past (not yet in the data) |
-| 7 | 2026-07 | ridge | 4,292 | 4,555 | 4,830 | target month already past (not yet in the data) |
-| 8 | 2026-08 | ridge | 4,438 | 4,680 | 4,946 | target month already past (not yet in the data) |
-| 9 | 2026-09 | ridge | 4,452 | 4,728 | 4,946 | target month already past (not yet in the data) |
+| 1 | 2026-01 | gbm_quantile | 3,883 | 3,990 | 4,182 | target month already past (not yet in the data) |
+| 2 | 2026-02 | gbm_quantile | 3,786 | 3,950 | 4,100 | target month already past (not yet in the data) |
+| 3 | 2026-03 | gbm_quantile | 3,766 | 3,925 | 4,093 | target month already past (not yet in the data) |
+| 4 | 2026-04 | gbm_quantile | 3,839 | 3,998 | 4,172 | target month already past (not yet in the data) |
+| 5 | 2026-05 | gbm_quantile | 3,970 | 4,153 | 4,294 | target month already past (not yet in the data) |
+| 6 | 2026-06 | seasonal_naive | 4,168 | 4,540 | 4,894 | target month already past (not yet in the data) |
+| 7 | 2026-07 | seasonal_naive | 4,372 | 4,743 | 5,152 | target month already past (not yet in the data) |
+| 8 | 2026-08 | gbm_quantile | 4,359 | 4,619 | 4,898 | target month already past (not yet in the data) |
+| 9 | 2026-09 | gbm_quantile | 4,396 | 4,627 | 4,910 | target month already past (not yet in the data) |
 
 ### sunflower (beyond tested range — climatology only)
 
 | horizon | target_month | model | q10 | q50 | q90 | label |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | 2026-01 | gbm_quantile | 7,721 | 8,007 | 8,374 | target month already past (not yet in the data) |
-| 2 | 2026-02 | gbm_quantile | 7,615 | 7,992 | 8,304 | target month already past (not yet in the data) |
-| 3 | 2026-03 | gbm_quantile | 7,517 | 7,887 | 8,130 | target month already past (not yet in the data) |
-| 4 | 2026-04 | gbm_quantile | 7,564 | 7,946 | 8,253 | target month already past (not yet in the data) |
-| 5 | 2026-05 | gbm_quantile | 7,630 | 8,084 | 8,532 | target month already past (not yet in the data) |
-| 6 | 2026-06 | gbm_quantile | 7,771 | 8,354 | 8,679 | target month already past (not yet in the data) |
-| 7 | 2026-07 | gbm_quantile | 8,081 | 8,551 | 9,008 | target month already past (not yet in the data) |
-| 8 | 2026-08 | gbm_quantile | 8,347 | 8,829 | 9,305 | target month already past (not yet in the data) |
-| 9 | 2026-09 | gbm_quantile | 8,737 | 9,514 | 11,242 | target month already past (not yet in the data) |
+| 1 | 2026-01 | gbm_quantile | 7,708 | 8,038 | 8,393 | target month already past (not yet in the data) |
+| 2 | 2026-02 | gbm_quantile | 7,597 | 8,010 | 8,353 | target month already past (not yet in the data) |
+| 3 | 2026-03 | gbm_quantile | 7,544 | 7,948 | 8,229 | target month already past (not yet in the data) |
+| 4 | 2026-04 | gbm_quantile | 7,572 | 8,038 | 8,380 | target month already past (not yet in the data) |
+| 5 | 2026-05 | gbm_quantile | 7,657 | 8,162 | 8,587 | target month already past (not yet in the data) |
+| 6 | 2026-06 | gbm_quantile | 7,850 | 8,366 | 8,699 | target month already past (not yet in the data) |
+| 7 | 2026-07 | gbm_quantile | 8,037 | 8,502 | 9,097 | target month already past (not yet in the data) |
+| 8 | 2026-08 | gbm_quantile | 8,204 | 8,709 | 9,397 | target month already past (not yet in the data) |
+| 9 | 2026-09 | gbm_quantile | 8,744 | 9,634 | 11,158 | target month already past (not yet in the data) |
 
 ### sweet_potato (beyond tested range — climatology only)
 
 | horizon | target_month | model | q10 | q50 | q90 | label |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | 2026-01 | gbm_quantile | 2,011 | 2,224 | 2,484 | target month already past (not yet in the data) |
-| 2 | 2026-02 | gbm_quantile | 1,973 | 2,200 | 2,505 | target month already past (not yet in the data) |
-| 3 | 2026-03 | ridge | 1,955 | 2,161 | 2,455 | target month already past (not yet in the data) |
-| 4 | 2026-04 | ridge | 2,164 | 2,393 | 2,722 | target month already past (not yet in the data) |
-| 5 | 2026-05 | ridge | 2,305 | 2,548 | 2,926 | target month already past (not yet in the data) |
-| 6 | 2026-06 | ridge | 2,520 | 2,818 | 3,217 | target month already past (not yet in the data) |
-| 7 | 2026-07 | ridge | 2,714 | 3,059 | 3,479 | target month already past (not yet in the data) |
-| 8 | 2026-08 | ridge | 2,861 | 3,206 | 3,648 | target month already past (not yet in the data) |
-| 9 | 2026-09 | ridge | 2,710 | 3,019 | 3,437 | target month already past (not yet in the data) |
+| 1 | 2026-01 | gbm_quantile | 1,923 | 2,229 | 2,535 | target month already past (not yet in the data) |
+| 2 | 2026-02 | gbm_quantile | 1,863 | 2,205 | 2,596 | target month already past (not yet in the data) |
+| 3 | 2026-03 | gbm_quantile | 1,812 | 2,251 | 2,714 | target month already past (not yet in the data) |
+| 4 | 2026-04 | gbm_quantile | 2,045 | 2,384 | 2,789 | target month already past (not yet in the data) |
+| 5 | 2026-05 | ridge | 2,120 | 2,524 | 2,954 | target month already past (not yet in the data) |
+| 6 | 2026-06 | ridge | 2,267 | 2,707 | 3,184 | target month already past (not yet in the data) |
+| 7 | 2026-07 | ridge | 2,525 | 2,957 | 3,536 | target month already past (not yet in the data) |
+| 8 | 2026-08 | ridge | 2,626 | 3,087 | 3,662 | target month already past (not yet in the data) |
+| 9 | 2026-09 | gbm_quantile | 2,740 | 3,031 | 3,779 | target month already past (not yet in the data) |
 
 ### tamarind (beyond tested range — climatology only)
 
 | horizon | target_month | model | q10 | q50 | q90 | label |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | 2026-01 | ridge | 11,198 | 11,740 | 12,508 | target month already past (not yet in the data) |
-| 2 | 2026-02 | gbm_quantile | 10,520 | 11,342 | 12,871 | target month already past (not yet in the data) |
-| 3 | 2026-03 | gbm_quantile | 10,955 | 11,785 | 13,489 | target month already past (not yet in the data) |
-| 4 | 2026-04 | gbm_quantile | 11,115 | 12,145 | 14,043 | target month already past (not yet in the data) |
-| 5 | 2026-05 | ridge | 11,449 | 12,467 | 14,993 | target month already past (not yet in the data) |
-| 6 | 2026-06 | ridge | 11,681 | 12,765 | 15,535 | target month already past (not yet in the data) |
-| 7 | 2026-07 | ridge | 11,929 | 13,114 | 16,343 | target month already past (not yet in the data) |
-| 8 | 2026-08 | ridge | 12,162 | 13,529 | 16,740 | target month already past (not yet in the data) |
-| 9 | 2026-09 | ridge | 12,070 | 13,424 | 16,853 | target month already past (not yet in the data) |
+| 1 | 2026-01 | gbm_quantile | 10,874 | 11,337 | 12,869 | target month already past (not yet in the data) |
+| 2 | 2026-02 | gbm_quantile | 10,605 | 11,026 | 12,562 | target month already past (not yet in the data) |
+| 3 | 2026-03 | gbm_quantile | 10,821 | 11,607 | 13,414 | target month already past (not yet in the data) |
+| 4 | 2026-04 | gbm_quantile | 11,131 | 11,998 | 13,854 | target month already past (not yet in the data) |
+| 5 | 2026-05 | ridge | 11,264 | 12,506 | 15,126 | target month already past (not yet in the data) |
+| 6 | 2026-06 | ridge | 11,376 | 12,682 | 15,214 | target month already past (not yet in the data) |
+| 7 | 2026-07 | ridge | 11,739 | 13,123 | 16,113 | target month already past (not yet in the data) |
+| 8 | 2026-08 | ridge | 12,046 | 13,522 | 16,546 | target month already past (not yet in the data) |
+| 9 | 2026-09 | ridge | 12,088 | 13,575 | 16,919 | target month already past (not yet in the data) |
 
 ### tapioca (beyond tested range — climatology only)
 
 | horizon | target_month | model | q10 | q50 | q90 | label |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | 2026-01 | ridge | 1,229 | 1,330 | 1,460 | target month already past (not yet in the data) |
-| 2 | 2026-02 | gbm_quantile | 1,223 | 1,438 | 1,634 | target month already past (not yet in the data) |
-| 3 | 2026-03 | gbm_quantile | 1,249 | 1,453 | 1,710 | target month already past (not yet in the data) |
-| 4 | 2026-04 | gbm_quantile | 1,234 | 1,448 | 1,724 | target month already past (not yet in the data) |
-| 5 | 2026-05 | gbm_quantile | 1,124 | 1,357 | 1,542 | target month already past (not yet in the data) |
-| 6 | 2026-06 | gbm_quantile | 1,070 | 1,302 | 1,538 | target month already past (not yet in the data) |
-| 7 | 2026-07 | gbm_quantile | 987 | 1,190 | 1,463 | target month already past (not yet in the data) |
-| 8 | 2026-08 | gbm_quantile | 920 | 1,146 | 1,422 | target month already past (not yet in the data) |
-| 9 | 2026-09 | gbm_quantile | 866 | 1,103 | 1,373 | target month already past (not yet in the data) |
+| 1 | 2026-01 | ridge | 1,224 | 1,362 | 1,525 | target month already past (not yet in the data) |
+| 2 | 2026-02 | gbm_quantile | 1,157 | 1,517 | 1,802 | target month already past (not yet in the data) |
+| 3 | 2026-03 | ridge | 1,308 | 1,620 | 1,945 | target month already past (not yet in the data) |
+| 4 | 2026-04 | gbm_quantile | 1,170 | 1,539 | 1,823 | target month already past (not yet in the data) |
+| 5 | 2026-05 | gbm_quantile | 1,121 | 1,416 | 1,572 | target month already past (not yet in the data) |
+| 6 | 2026-06 | ridge | 954 | 1,267 | 1,558 | target month already past (not yet in the data) |
+| 7 | 2026-07 | ridge | 879 | 1,208 | 1,486 | target month already past (not yet in the data) |
+| 8 | 2026-08 | ridge | 821 | 1,161 | 1,423 | target month already past (not yet in the data) |
+| 9 | 2026-09 | ridge | 773 | 1,134 | 1,406 | target month already past (not yet in the data) |
 
 ### tomato (beyond tested range — climatology only)
 
 | horizon | target_month | model | q10 | q50 | q90 | label |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | 2026-01 | ridge | 973 | 1,197 | 1,521 | target month already past (not yet in the data) |
-| 2 | 2026-02 | ridge | 906 | 1,145 | 1,573 | target month already past (not yet in the data) |
-| 3 | 2026-03 | gbm_quantile | 859 | 1,298 | 1,613 | target month already past (not yet in the data) |
-| 4 | 2026-04 | gbm_quantile | 1,394 | 1,959 | 2,494 | target month already past (not yet in the data) |
-| 5 | 2026-05 | ridge | 1,756 | 2,491 | 4,014 | target month already past (not yet in the data) |
-| 6 | 2026-06 | gbm_quantile | 2,175 | 2,938 | 3,328 | target month already past (not yet in the data) |
-| 7 | 2026-07 | gbm_quantile | 2,424 | 3,044 | 3,712 | target month already past (not yet in the data) |
-| 8 | 2026-08 | gbm_quantile | 2,175 | 2,875 | 3,317 | target month already past (not yet in the data) |
-| 9 | 2026-09 | ridge | 1,386 | 2,259 | 3,193 | target month already past (not yet in the data) |
+| 1 | 2026-01 | ridge | 1,001 | 1,228 | 1,577 | target month already past (not yet in the data) |
+| 2 | 2026-02 | ridge | 964 | 1,218 | 1,741 | target month already past (not yet in the data) |
+| 3 | 2026-03 | ridge | 1,001 | 1,318 | 1,978 | target month already past (not yet in the data) |
+| 4 | 2026-04 | ridge | 1,375 | 1,894 | 2,963 | target month already past (not yet in the data) |
+| 5 | 2026-05 | ridge | 1,735 | 2,421 | 3,809 | target month already past (not yet in the data) |
+| 6 | 2026-06 | ridge | 2,046 | 2,906 | 4,473 | target month already past (not yet in the data) |
+| 7 | 2026-07 | ridge | 2,217 | 3,250 | 4,867 | target month already past (not yet in the data) |
+| 8 | 2026-08 | ridge | 1,935 | 2,834 | 4,251 | target month already past (not yet in the data) |
+| 9 | 2026-09 | ridge | 1,488 | 2,226 | 3,229 | target month already past (not yet in the data) |
 
 ### tuberose (beyond tested range — climatology only)
 
 | horizon | target_month | model | q10 | q50 | q90 | label |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | 2026-01 | gbm_quantile | 8,374 | 10,824 | 12,615 | target month already past (not yet in the data) |
+| 1 | 2026-01 | gbm_quantile | 8,352 | 11,109 | 13,499 | target month already past (not yet in the data) |
 | 2 | 2026-02 | climatology | 7,626 | 9,391 | 11,181 | target month already past (not yet in the data) |
 | 3 | 2026-03 | climatology | 5,399 | 6,597 | 8,532 | target month already past (not yet in the data) |
 | 4 | 2026-04 | climatology | 5,002 | 6,471 | 8,002 | target month already past (not yet in the data) |
@@ -738,26 +738,26 @@ Generated 2026-12-10 10:09. Models fitted: climatology, seasonal_naive, gbm_quan
 
 | horizon | target_month | model | q10 | q50 | q90 | label |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | 2026-01 | ridge | 9,816 | 10,526 | 11,386 | target month already past (not yet in the data) |
-| 2 | 2026-02 | gbm_quantile | 8,993 | 10,865 | 11,765 | target month already past (not yet in the data) |
-| 3 | 2026-03 | gbm_quantile | 9,266 | 11,227 | 12,568 | target month already past (not yet in the data) |
-| 4 | 2026-04 | gbm_quantile | 9,893 | 11,939 | 13,439 | target month already past (not yet in the data) |
-| 5 | 2026-05 | gbm_quantile | 10,154 | 12,091 | 14,352 | target month already past (not yet in the data) |
-| 6 | 2026-06 | gbm_quantile | 10,459 | 12,513 | 14,915 | target month already past (not yet in the data) |
-| 7 | 2026-07 | gbm_quantile | 10,454 | 12,456 | 15,004 | target month already past (not yet in the data) |
-| 8 | 2026-08 | gbm_quantile | 10,352 | 12,261 | 14,804 | target month already past (not yet in the data) |
-| 9 | 2026-09 | gbm_quantile | 9,870 | 11,998 | 14,628 | target month already past (not yet in the data) |
+| 1 | 2026-01 | ridge | 9,858 | 10,554 | 11,391 | target month already past (not yet in the data) |
+| 2 | 2026-02 | gbm_quantile | 9,196 | 10,862 | 11,650 | target month already past (not yet in the data) |
+| 3 | 2026-03 | gbm_quantile | 9,236 | 11,269 | 12,605 | target month already past (not yet in the data) |
+| 4 | 2026-04 | gbm_quantile | 9,851 | 11,910 | 13,726 | target month already past (not yet in the data) |
+| 5 | 2026-05 | gbm_quantile | 10,071 | 12,107 | 14,686 | target month already past (not yet in the data) |
+| 6 | 2026-06 | gbm_quantile | 10,379 | 12,696 | 15,443 | target month already past (not yet in the data) |
+| 7 | 2026-07 | gbm_quantile | 10,389 | 12,610 | 15,441 | target month already past (not yet in the data) |
+| 8 | 2026-08 | gbm_quantile | 10,310 | 12,429 | 15,087 | target month already past (not yet in the data) |
+| 9 | 2026-09 | gbm_quantile | 9,860 | 11,989 | 14,842 | target month already past (not yet in the data) |
 
 ### watermelon (beyond tested range — climatology only)
 
 | horizon | target_month | model | q10 | q50 | q90 | label |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | 2026-01 | ridge | 1,146 | 1,319 | 1,469 | target month already past (not yet in the data) |
-| 2 | 2026-02 | ridge | 1,348 | 1,587 | 1,825 | target month already past (not yet in the data) |
-| 3 | 2026-03 | ridge | 1,554 | 1,888 | 2,198 | target month already past (not yet in the data) |
-| 4 | 2026-04 | ridge | 1,789 | 2,164 | 2,522 | target month already past (not yet in the data) |
-| 5 | 2026-05 | gbm_quantile | 1,913 | 2,181 | 2,589 | target month already past (not yet in the data) |
-| 6 | 2026-06 | gbm_quantile | 1,797 | 2,150 | 2,339 | target month already past (not yet in the data) |
-| 7 | 2026-07 | gbm_quantile | 1,623 | 1,848 | 2,014 | target month already past (not yet in the data) |
-| 8 | 2026-08 | gbm_quantile | 1,270 | 1,470 | 1,750 | target month already past (not yet in the data) |
-| 9 | 2026-09 | gbm_quantile | 1,079 | 1,219 | 1,459 | target month already past (not yet in the data) |
+| 1 | 2026-01 | ridge | 1,130 | 1,314 | 1,500 | target month already past (not yet in the data) |
+| 2 | 2026-02 | ridge | 1,338 | 1,625 | 1,950 | target month already past (not yet in the data) |
+| 3 | 2026-03 | ridge | 1,626 | 1,982 | 2,446 | target month already past (not yet in the data) |
+| 4 | 2026-04 | ridge | 1,772 | 2,223 | 2,721 | target month already past (not yet in the data) |
+| 5 | 2026-05 | ridge | 1,968 | 2,402 | 2,975 | target month already past (not yet in the data) |
+| 6 | 2026-06 | ridge | 1,738 | 2,096 | 2,610 | target month already past (not yet in the data) |
+| 7 | 2026-07 | ridge | 1,484 | 1,761 | 2,214 | target month already past (not yet in the data) |
+| 8 | 2026-08 | ridge | 1,211 | 1,444 | 1,814 | target month already past (not yet in the data) |
+| 9 | 2026-09 | gbm_quantile | 1,079 | 1,247 | 1,486 | target month already past (not yet in the data) |
