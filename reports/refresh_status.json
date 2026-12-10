@@ -1,7 +1,7 @@
 {
-  "started_at": "2026-12-09T20:59:37",
-  "finished_at": "2026-12-09T21:00:06",
-  "seconds": 28.67,
+  "started_at": "2026-12-10T10:08:25",
+  "finished_at": "2026-12-10T10:09:43",
+  "seconds": 77.79,
   "ok": true,
   "options": {
     "skip_ingest": true,
@@ -12,6 +12,7 @@
     "sleep_s": 0.75,
     "recent_days": 400,
     "include_synthetic": "auto",
+    "skip_backtest": false,
     "sim": {
       "start": null,
       "horizon_days": 365,
@@ -26,7 +27,8 @@
       "yield_cv": 0.15,
       "seed": 7,
       "include_multi_year": false,
-      "max_multi_year_share": null
+      "max_multi_year_share": null,
+      "price_method": "blend"
     }
   },
   "steps": [
@@ -34,14 +36,14 @@
       "step": "ingest",
       "status": "skipped",
       "reason": "--skip-ingest",
-      "started_at": "2026-12-09T20:59:37",
-      "finished_at": "2026-12-09T20:59:37",
+      "started_at": "2026-12-10T10:08:25",
+      "finished_at": "2026-12-10T10:08:25",
       "seconds": 0.0
     },
     {
       "step": "build-db",
       "status": "ok",
-      "started_at": "2026-12-09T20:59:37",
+      "started_at": "2026-12-10T10:08:25",
       "details": {
         "rows": 584174,
         "from": "2016-01-01",
@@ -53,13 +55,13 @@
         "ceda_aggregates_replaced": 0,
         "monthly_files": 0
       },
-      "finished_at": "2026-12-09T20:59:39",
-      "seconds": 2.16
+      "finished_at": "2026-12-10T10:08:34",
+      "seconds": 8.7
     },
     {
       "step": "seasonality",
       "status": "ok",
-      "started_at": "2026-12-09T20:59:40",
+      "started_at": "2026-12-10T10:08:34",
       "details": {
         "index_rows": 2544,
         "series": 212,
@@ -69,27 +71,84 @@
           "/mnt/user-data/outputs/karur-farm/reports/seasonality.png"
         ]
       },
-      "finished_at": "2026-12-09T20:59:44",
-      "seconds": 4.67
+      "finished_at": "2026-12-10T10:08:39",
+      "seconds": 5.11
+    },
+    {
+      "step": "backtest",
+      "status": "ok",
+      "started_at": "2026-12-10T10:08:39",
+      "details": {
+        "series": 285,
+        "folds": 5,
+        "backtest_seconds": 26.9,
+        "rows_scored": 564300,
+        "winner_by_horizon": {
+          "1": "ridge",
+          "2": "gbm_quantile",
+          "3": "gbm_quantile",
+          "4": "ridge",
+          "5": "ridge",
+          "6": "gbm_quantile",
+          "7": "gbm_quantile",
+          "8": "ridge",
+          "9": "ridge"
+        },
+        "files": [
+          "/mnt/user-data/outputs/karur-farm/reports/forecast_backtest.parquet",
+          "/mnt/user-data/outputs/karur-farm/reports/forecast_selection.json",
+          "/mnt/user-data/outputs/karur-farm/reports/forecast_backtest.md"
+        ]
+      },
+      "finished_at": "2026-12-10T10:09:09",
+      "seconds": 29.23
+    },
+    {
+      "step": "forecast",
+      "status": "ok",
+      "started_at": "2026-12-10T10:09:09",
+      "details": {
+        "origin": "2025-12",
+        "lag_months": 12,
+        "staleness": "STALENESS: forecast origin 2025-12 (last month with data); today 2026-12-10; the data is 12 months old. Horizons 1-9 from the origin end in 2026-09. Every month after today is more than 9 months past the origin: BEYOND TESTED RANGE \u2014 CLIMATOLOGY ONLY. Load recent Agmarknet CSVs (`farm ingest --from-csv`) to bring the origin forward.",
+        "selection_found": true,
+        "rows": 5220,
+        "crop_status": "beyond tested range \u2014 climatology only",
+        "models_used": {
+          "ridge": 1364,
+          "gbm_quantile": 1179,
+          "climatology": 37,
+          "seasonal_naive": 30
+        },
+        "files": [
+          "/mnt/user-data/outputs/karur-farm/reports/forecast_latest.parquet",
+          "/mnt/user-data/outputs/karur-farm/reports/forecast_latest.md"
+        ]
+      },
+      "finished_at": "2026-12-10T10:09:22",
+      "seconds": 13.56
     },
     {
       "step": "harvest-dist",
       "status": "ok",
-      "started_at": "2026-12-09T20:59:44",
+      "started_at": "2026-12-10T10:09:22",
       "details": {
         "rows": 246,
         "crops": 43,
+        "method": "blend",
+        "forecast_available": true,
+        "rows_using_forecast": 0,
         "files": [
           "/mnt/user-data/outputs/karur-farm/reports/harvest_dist.csv"
         ]
       },
-      "finished_at": "2026-12-09T20:59:51",
-      "seconds": 6.98
+      "finished_at": "2026-12-10T10:09:29",
+      "seconds": 6.64
     },
     {
       "step": "simulate",
       "status": "ok",
-      "started_at": "2026-12-09T20:59:51",
+      "started_at": "2026-12-10T10:09:29",
       "details": {
         "plantings": 83,
         "metrics": {
@@ -115,7 +174,8 @@
           ],
           "meets_min_p10": true,
           "crops_considered": 43,
-          "options": 791
+          "options": 791,
+          "price_method": "blend"
         },
         "files": [
           "/mnt/user-data/outputs/karur-farm/reports/plan.csv",
@@ -123,25 +183,153 @@
           "/mnt/user-data/outputs/karur-farm/reports/calendar.png"
         ]
       },
-      "finished_at": "2026-12-09T20:59:54",
-      "seconds": 2.83
+      "finished_at": "2026-12-10T10:09:31",
+      "seconds": 2.75
     },
     {
       "step": "report",
       "status": "ok",
-      "started_at": "2026-12-09T20:59:54",
+      "started_at": "2026-12-10T10:09:31",
       "details": {
         "files": [
           "/mnt/user-data/outputs/karur-farm/reports/latest.md"
         ]
       },
-      "finished_at": "2026-12-09T21:00:06",
-      "seconds": 11.44
+      "finished_at": "2026-12-10T10:09:43",
+      "seconds": 11.14
     }
   ],
   "warnings": [
-    "SYNTHETIC DATA: the model ran on `farm dev-synth` prices, not real mandi prices"
+    "SYNTHETIC DATA: the model ran on `farm dev-synth` prices, not real mandi prices",
+    "STALENESS: forecast origin 2025-12 (last month with data); today 2026-12-10; the data is 12 months old. Horizons 1-9 from the origin end in 2026-09. Every month after today is more than 9 months past the origin: BEYOND TESTED RANGE \u2014 CLIMATOLOGY ONLY. Load recent Agmarknet CSVs (`farm ingest --from-csv`) to bring the origin forward."
   ],
+  "price_method": "blend",
+  "forecast": {
+    "origin": "2025-12",
+    "lag_months": 12,
+    "crop_status": "beyond tested range \u2014 climatology only",
+    "models_used_from_origin": {
+      "ridge": 1364,
+      "gbm_quantile": 1179,
+      "climatology": 37,
+      "seasonal_naive": 30
+    },
+    "harvest_dist_rows_using_forecast": 0,
+    "simulate_options_using_forecast": 0,
+    "simulate_forecast_usage_by_crop": {
+      "small_onion": {
+        "beyond tested range": 24
+      },
+      "tomato": {
+        "beyond tested range": 18
+      },
+      "brinjal": {
+        "beyond tested range": 18
+      },
+      "bhindi": {
+        "beyond tested range": 29
+      },
+      "green_chilli": {
+        "beyond tested range": 16
+      },
+      "dry_chilli": {
+        "beyond tested range": 14
+      },
+      "cluster_beans": {
+        "beyond tested range": 19
+      },
+      "coriander": {
+        "beyond tested range": 37
+      },
+      "bitter_gourd": {
+        "beyond tested range": 18
+      },
+      "ridge_gourd": {
+        "beyond tested range": 18
+      },
+      "snake_gourd": {
+        "beyond tested range": 18
+      },
+      "bottle_gourd": {
+        "beyond tested range": 18
+      },
+      "ash_gourd": {
+        "beyond tested range": 18
+      },
+      "pumpkin": {
+        "beyond tested range": 14
+      },
+      "cucumber": {
+        "beyond tested range": 22
+      },
+      "watermelon": {
+        "beyond tested range": 9
+      },
+      "muskmelon": {
+        "beyond tested range": 9
+      },
+      "amaranthus": {
+        "beyond tested range": 48
+      },
+      "cowpea_veg": {
+        "beyond tested range": 17
+      },
+      "lablab": {
+        "beyond tested range": 31
+      },
+      "sweet_potato": {
+        "beyond tested range": 10
+      },
+      "tapioca": {
+        "beyond tested range": 10
+      },
+      "maize": {
+        "beyond tested range": 24
+      },
+      "sorghum": {
+        "beyond tested range": 30
+      },
+      "pearl_millet": {
+        "beyond tested range": 33
+      },
+      "paddy": {
+        "beyond tested range": 2
+      },
+      "black_gram": {
+        "beyond tested range": 30
+      },
+      "green_gram": {
+        "beyond tested range": 30
+      },
+      "red_gram": {
+        "beyond tested range": 27
+      },
+      "cowpea_grain": {
+        "beyond tested range": 22
+      },
+      "groundnut": {
+        "beyond tested range": 23
+      },
+      "sesame": {
+        "beyond tested range": 23
+      },
+      "sunflower": {
+        "beyond tested range": 18
+      },
+      "castor": {
+        "beyond tested range": 17
+      },
+      "cotton": {
+        "beyond tested range": 8
+      },
+      "marigold": {
+        "beyond tested range": 33
+      },
+      "chrysanthemum": {
+        "beyond tested range": 10
+      }
+    }
+  },
   "data": {
     "db_exists": true,
     "data_source": "synthetic",
@@ -153,7 +341,7 @@
     "earliest_date": "2016-01-01",
     "latest_date": "2025-12-31",
     "latest_monthly": null,
-    "built_at": "2026-12-09T20:59:39"
+    "built_at": "2026-12-10T10:08:34"
   },
   "data_source": "synthetic",
   "latest_data_date": "2025-12-31",

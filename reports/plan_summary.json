@@ -23,7 +23,127 @@
     ],
     "meets_min_p10": true,
     "crops_considered": 43,
-    "options": 791
+    "options": 791,
+    "price_method": "blend",
+    "forecast_usage": {
+      "method": "blend",
+      "forecast_available": true,
+      "options_using_forecast": 0,
+      "options_checked": 765,
+      "by_crop": {
+        "small_onion": {
+          "beyond tested range": 24
+        },
+        "tomato": {
+          "beyond tested range": 18
+        },
+        "brinjal": {
+          "beyond tested range": 18
+        },
+        "bhindi": {
+          "beyond tested range": 29
+        },
+        "green_chilli": {
+          "beyond tested range": 16
+        },
+        "dry_chilli": {
+          "beyond tested range": 14
+        },
+        "cluster_beans": {
+          "beyond tested range": 19
+        },
+        "coriander": {
+          "beyond tested range": 37
+        },
+        "bitter_gourd": {
+          "beyond tested range": 18
+        },
+        "ridge_gourd": {
+          "beyond tested range": 18
+        },
+        "snake_gourd": {
+          "beyond tested range": 18
+        },
+        "bottle_gourd": {
+          "beyond tested range": 18
+        },
+        "ash_gourd": {
+          "beyond tested range": 18
+        },
+        "pumpkin": {
+          "beyond tested range": 14
+        },
+        "cucumber": {
+          "beyond tested range": 22
+        },
+        "watermelon": {
+          "beyond tested range": 9
+        },
+        "muskmelon": {
+          "beyond tested range": 9
+        },
+        "amaranthus": {
+          "beyond tested range": 48
+        },
+        "cowpea_veg": {
+          "beyond tested range": 17
+        },
+        "lablab": {
+          "beyond tested range": 31
+        },
+        "sweet_potato": {
+          "beyond tested range": 10
+        },
+        "tapioca": {
+          "beyond tested range": 10
+        },
+        "maize": {
+          "beyond tested range": 24
+        },
+        "sorghum": {
+          "beyond tested range": 30
+        },
+        "pearl_millet": {
+          "beyond tested range": 33
+        },
+        "paddy": {
+          "beyond tested range": 2
+        },
+        "black_gram": {
+          "beyond tested range": 30
+        },
+        "green_gram": {
+          "beyond tested range": 30
+        },
+        "red_gram": {
+          "beyond tested range": 27
+        },
+        "cowpea_grain": {
+          "beyond tested range": 22
+        },
+        "groundnut": {
+          "beyond tested range": 23
+        },
+        "sesame": {
+          "beyond tested range": 23
+        },
+        "sunflower": {
+          "beyond tested range": 18
+        },
+        "castor": {
+          "beyond tested range": 17
+        },
+        "cotton": {
+          "beyond tested range": 8
+        },
+        "marigold": {
+          "beyond tested range": 33
+        },
+        "chrysanthemum": {
+          "beyond tested range": 10
+        }
+      }
+    }
   },
   "params": {
     "start": "2027-01-01",
@@ -42,6 +162,7 @@
     "seed": 7,
     "include_multi_year": false,
     "max_multi_year_share": 0.2,
+    "price_method": "blend",
     "irrigation": "flood",
     "turnaround_days": 15
   },
